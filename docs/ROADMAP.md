@@ -41,12 +41,32 @@ App
 
 ## Phase 2: authentication and connection management
 
-- [ ] NTLMv2 (pure Dart: MD4, HMAC-MD5, NEGOTIATE/CHALLENGE/AUTHENTICATE, SSPI tokens)
-- [ ] Entra ID sign-in flows in the app: interactive browser (PKCE), device code, and service principal; token cache
-- [ ] Windows integrated auth via SSPI (`secur32.dll` through `dart:ffi`), Windows only
-- [ ] Secure password storage (OS keychain), connection groups (Registered Servers)
-- [ ] Double-byte code pages (932, 936, 949, 950) for legacy `varchar` data
-- [ ] RPC requests with parameters (`sp_executesql`) for safe parameterised queries
+- [x] NTLMv2 in pure Dart (MD4, NTOWFv2, MIC, target SPN, TLS channel binding
+      for Extended Protection), carried as SSPI tokens during login
+- [x] Windows integrated authentication via SSPI Negotiate (`secur32.dll`
+      through `dart:ffi`), Windows only
+- [x] Entra ID sign-in (`packages/sqlserver_entra`): interactive browser with
+      PKCE and a loopback redirect (desktop), device code (all platforms),
+      service principal, refresh tokens, and a token cache
+- [x] Secrets (passwords, client secrets, refresh tokens) in the OS keychain
+      with "Remember password"; Registered Servers with groups
+- [x] Double-byte code pages (932, 936, 949, 950) for legacy `varchar` data
+- [x] Parameterized queries (`sp_executesql`)
+
+How each piece was verified:
+
+| Feature | Verification |
+|---|---|
+| NTLM | MS-NLMP and RFC 1320 test vectors; cross-checked with pyspnego (incl. MIC and channel bindings); login round trips against a fake TDS server. **Not yet tested against a domain-joined SQL Server.** |
+| Windows integrated | Compiles; struct layouts checked. **Not yet run on Windows.** |
+| Entra ID | Every flow tested against a mock authority. The real endpoints accept our device-code and authorize requests. **Full sign-in to Azure SQL not yet tested** (needs a tenant). |
+| Keychain | Fakes and the unavailable-keychain path. **Real OS keychains not yet exercised.** |
+| Parameters, CJK code pages | Integration tests against SQL Server 2022. |
+
+Default Entra client ID: the public client used by Microsoft.Data.SqlClient
+(`2fd908ad-0664-4344-b9be-cd3e8b574c38`). Organisations can register their
+own public client (redirect `http://localhost`) and set it under
+*Advanced (Entra ID)* in the connect dialog.
 
 ## Phase 3: query experience
 
