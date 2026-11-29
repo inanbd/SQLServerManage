@@ -3,12 +3,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'auth.dart';
+import 'auth/integrated.dart';
+import 'auth/ntlm.dart';
+import 'auth/sspi.dart';
 import 'exceptions.dart';
 import 'options.dart';
 import 'protocol/buffer.dart';
 import 'protocol/login7.dart';
 import 'protocol/packet.dart';
 import 'protocol/prelogin.dart';
+import 'protocol/rpc.dart';
 import 'protocol/tokens.dart';
 import 'protocol/transport.dart';
 import 'results.dart';
@@ -83,13 +87,18 @@ abstract class SqlConnection {
   /// can continue after an error. The stream only errors for
   /// connection/protocol failures. Cancelling the subscription cancels the
   /// batch on the server.
-  Stream<QueryEvent> execute(String sql);
+  ///
+  /// With [parameters], the batch runs through `sp_executesql` and refers
+  /// to them as `@name` (keys may include or omit the `@`). Parameter
+  /// types are inferred from the Dart values; see `buildExecuteSql`.
+  Stream<QueryEvent> execute(String sql, {Map<String, Object?>? parameters});
 
   /// Runs one batch and collects everything it returns.
   ///
   /// Throws [SqlServerException] if the batch reported any error, unless
   /// [throwOnError] is `false`.
-  Future<BatchResult> query(String sql, {bool throwOnError = true});
+  Future<BatchResult> query(String sql,
+      {Map<String, Object?>? parameters, bool throwOnError = true});
 
   /// Asks the server to stop the running request (sends ATTENTION).
   /// Completes once the server has acknowledged. No-op when idle.
@@ -134,6 +143,11 @@ class _TdsConnection implements SqlConnection {
   late ServerInfo _serverInfo;
   String _database = '';
   Uint8List _transactionDescriptor = Uint8List(8);
+
+  /// Session collation (ENVCHANGE 7), sent with string parameters.
+  Uint8List _collation = _defaultCollation;
+  static final _defaultCollation =
+      Uint8List.fromList([0x09, 0x04, 0xD0, 0x00, 0x34]);
   bool _inTransaction = false;
   _Request? _active;
   Future<void> _queueTail = Future.value();
@@ -210,7 +224,7 @@ class _TdsConnection implements SqlConnection {
             trustServerCertificate: options.trustServerCertificate,
             strict: true);
       }
-      return await _negotiate(options, transport, host, certHost)
+      return await _negotiate(options, transport, host, port, certHost)
           .timeout(remaining(), onTimeout: () {
         throw SqlConnectionException(
             'Login to ${options.server} timed out after '
@@ -223,7 +237,7 @@ class _TdsConnection implements SqlConnection {
   }
 
   static Future<_LoginOutcome> _negotiate(ConnectionOptions options,
-      TdsTransport transport, String host, String certHost) async {
+      TdsTransport transport, String host, int port, String certHost) async {
     final auth = options.authentication;
     final isFedAuth = auth is EntraTokenAuthentication;
 
@@ -266,15 +280,23 @@ class _TdsConnection implements SqlConnection {
 
     // ---- LOGIN7
     String? token;
+    SspiContext? sspi;
+    final workstation = options.workstationId ?? _localHostName();
     switch (auth) {
       case EntraTokenAuthentication():
         token = await auth.tokenProvider();
       case NtlmAuthentication():
-        throw const SqlUnsupportedException(
-            'Windows authentication (NTLM) is not implemented yet.');
+        final cert = transport.peerCertificateDer;
+        sspi = NtlmContext(
+          domain: auth.domain,
+          userName: auth.userName,
+          password: auth.password,
+          workstation: workstation,
+          targetSpn: sqlServerSpn(host, port),
+          channelBindingHash: cert == null ? null : tlsChannelBindingHash(cert),
+        );
       case WindowsIntegratedAuthentication():
-        throw const SqlUnsupportedException(
-            'Windows integrated authentication is not implemented yet.');
+        sspi = createIntegratedSspiContext(await _canonicalHost(host), port);
       case SqlPasswordAuthentication():
         break;
     }
@@ -283,7 +305,7 @@ class _TdsConnection implements SqlConnection {
         ? options.packetSize.clamp(512, TdsTransport.maxTlsPacketSize)
         : options.packetSize.clamp(512, 32767);
     var login = buildLogin7(Login7Request(
-      hostName: options.workstationId ?? _localHostName(),
+      hostName: workstation,
       appName: options.applicationName,
       serverName: host,
       userName: auth is SqlPasswordAuthentication ? auth.userName : '',
@@ -293,6 +315,7 @@ class _TdsConnection implements SqlConnection {
       clientPid: pid,
       readOnlyIntent: options.applicationIntent == ApplicationIntent.readOnly,
       fedAuthToken: token,
+      sspi: sspi?.initialToken(),
       fedAuthEcho: prelogin.fedAuthRequired,
     ));
     final padding = transport.loginPadding(login.length);
@@ -312,36 +335,54 @@ class _TdsConnection implements SqlConnection {
     LoginAckToken? ack;
     RoutingInfo? routing;
     var database = '';
+    Uint8List? collation;
     var packetSize = transport.packetSize;
     var spid = 0;
     var fedAuthAcked = false;
-    while (true) {
-      final packet = await transport.readPacket();
-      spid = packet.spid;
-      parser.add(packet.payload);
-      for (final t in parser.parse()) {
-        switch (t) {
-          case LoginAckToken():
-            ack = t;
-          case MessageToken(:final message) when message.isError:
-            errors.add(message);
-          case EnvChangeToken(type: EnvChangeType.database):
-            database = t.newValue as String;
-          case EnvChangeToken(type: EnvChangeType.packetSize):
-            packetSize = int.tryParse(t.newValue as String) ?? packetSize;
-          case EnvChangeToken(type: EnvChangeType.routing):
-            routing = t.newValue as RoutingInfo?;
-          case FeatureExtAckToken():
-            fedAuthAcked = t.features.containsKey(FeatureId.fedAuth);
-          case SspiToken():
-            throw const SqlUnsupportedException(
-                'The server requested SSPI authentication, which is not '
-                'implemented yet.');
-          default:
-            break;
+    Uint8List? sspiChallenge;
+    try {
+      while (true) {
+        final packet = await transport.readPacket();
+        spid = packet.spid;
+        parser.add(packet.payload);
+        for (final t in parser.parse()) {
+          switch (t) {
+            case LoginAckToken():
+              ack = t;
+            case MessageToken(:final message) when message.isError:
+              errors.add(message);
+            case EnvChangeToken(type: EnvChangeType.database):
+              database = t.newValue as String;
+            case EnvChangeToken(type: EnvChangeType.sqlCollation):
+              final value = t.newValue as Uint8List;
+              if (value.length == 5) collation = value;
+            case EnvChangeToken(type: EnvChangeType.packetSize):
+              packetSize = int.tryParse(t.newValue as String) ?? packetSize;
+            case EnvChangeToken(type: EnvChangeType.routing):
+              routing = t.newValue as RoutingInfo?;
+            case FeatureExtAckToken():
+              fedAuthAcked = t.features.containsKey(FeatureId.fedAuth);
+            case SspiToken():
+              if (sspi == null) {
+                throw const TdsProtocolException(
+                    'The server sent an SSPI token to a non-SSPI login.');
+              }
+              sspiChallenge = t.data;
+            default:
+              break;
+          }
         }
+        if (!packet.isEndOfMessage) continue;
+        // End of a message: answer an SSPI challenge, or we are done.
+        final challenge = sspiChallenge;
+        sspiChallenge = null;
+        if (ack != null || errors.isNotEmpty || challenge == null) break;
+        final reply = sspi!.respond(challenge);
+        if (reply == null) break;
+        await transport.send(PacketType.sspi, reply, allowRealign: false);
       }
-      if (packet.isEndOfMessage) break;
+    } finally {
+      sspi?.dispose();
     }
 
     if (ack == null) {
@@ -360,6 +401,7 @@ class _TdsConnection implements SqlConnection {
     transport.packetSize = packetSize;
     final conn = _TdsConnection._(options, transport)
       .._database = database
+      .._collation = collation ?? _defaultCollation
       .._serverInfo = ServerInfo(
         productName: ack.progName,
         majorVersion: ack.major,
@@ -370,6 +412,20 @@ class _TdsConnection implements SqlConnection {
         encrypted: transport.isEncrypted,
       );
     return _LoginOutcome.connected(conn);
+  }
+
+  /// Fully qualified name for Kerberos SPNs (`MSSQLSvc/fqdn:port`).
+  static Future<String> _canonicalHost(String host) async {
+    try {
+      final addresses = await InternetAddress.lookup(host);
+      if (addresses.isEmpty) return host;
+      final reverse = await addresses.first.reverse();
+      final name = reverse.host;
+      // Keep the given name when the reverse lookup yields nothing better.
+      return name.contains('.') && !name.contains(':') ? name : host;
+    } catch (_) {
+      return host;
+    }
   }
 
   static String _localHostName() {
@@ -383,13 +439,27 @@ class _TdsConnection implements SqlConnection {
   // --------------------------------------------------------------- execute
 
   @override
-  Stream<QueryEvent> execute(String sql) {
+  Stream<QueryEvent> execute(String sql, {Map<String, Object?>? parameters}) {
     late final StreamController<QueryEvent> controller;
     late final _Request request;
+    // Encode eagerly so bad parameters fail fast, before anything is sent.
+    final Uint8List Function() payload;
+    final int packetType;
+    if (parameters == null || parameters.isEmpty) {
+      packetType = PacketType.sqlBatch;
+      payload = () => _batchPayload(sql);
+    } else {
+      packetType = PacketType.rpc;
+      // Validate now; the transaction descriptor is read when sending.
+      buildExecuteSql(sql, parameters,
+          transactionDescriptor: _transactionDescriptor, collation: _collation);
+      payload = () => buildExecuteSql(sql, parameters,
+          transactionDescriptor: _transactionDescriptor, collation: _collation);
+    }
     controller = StreamController<QueryEvent>(
       onListen: () {
         request = _Request(controller);
-        _enqueue(() => _run(sql, request));
+        _enqueue(() => _run(packetType, payload, request));
       },
       onPause: () {
         request.resume ??= Completer<void>();
@@ -424,7 +494,8 @@ class _TdsConnection implements SqlConnection {
     });
   }
 
-  Future<void> _run(String sql, _Request request) async {
+  Future<void> _run(
+      int packetType, Uint8List Function() payload, _Request request) async {
     final controller = request.controller;
     if (request.listenerCancelled) {
       await controller.close();
@@ -447,7 +518,7 @@ class _TdsConnection implements SqlConnection {
     }
 
     try {
-      await _transport.send(PacketType.sqlBatch, _batchPayload(sql));
+      await _transport.send(packetType, payload());
       while (true) {
         final packet = await _transport.readPacket();
         _parser.add(packet.payload);
@@ -473,7 +544,8 @@ class _TdsConnection implements SqlConnection {
               request.emit(StatementCompleted(
                 rowCount: token.hasCount ? token.rowCount : null,
                 hasError: token.isError,
-                isFinal: !token.hasMore && token.tokenType == TokenType.done,
+                isFinal:
+                    !token.hasMore && token.tokenType != TokenType.doneInProc,
               ));
             case MessageToken(:final message):
               flushRows();
@@ -533,6 +605,9 @@ class _TdsConnection implements SqlConnection {
         _transactionDescriptor = Uint8List(8);
         _inTransaction = false;
         request?.emit(const TransactionStateChanged(false));
+      case EnvChangeType.sqlCollation:
+        final value = token.newValue as Uint8List;
+        if (value.length == 5) _collation = value;
       case EnvChangeType.packetSize:
         final size = int.tryParse(token.newValue as String);
         if (size != null) _transport.packetSize = size;
@@ -552,13 +627,14 @@ class _TdsConnection implements SqlConnection {
   }
 
   @override
-  Future<BatchResult> query(String sql, {bool throwOnError = true}) async {
+  Future<BatchResult> query(String sql,
+      {Map<String, Object?>? parameters, bool throwOnError = true}) async {
     final sets = <ResultSet>[];
     final messages = <SqlMessage>[];
     final counts = <int>[];
     int? returnStatus;
     var cancelled = false;
-    await for (final e in execute(sql)) {
+    await for (final e in execute(sql, parameters: parameters)) {
       switch (e) {
         case ResultSetStarted(:final columns):
           sets.add(ResultSet(columns));

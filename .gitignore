@@ -14,3 +14,6 @@ Thumbs.db
 
 # Library packages do not commit lock files (the app does)
 packages/**/pubspec.lock
+
+# Python virtualenvs for optional interop tests
+.venv/

@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'dart:io' show ZLibCodec;
+
 import 'codepages.g.dart';
+import 'codepages_dbcs.g.dart';
 
 /// A TDS COLLATION (5 bytes), used to decode non-Unicode (`varchar`,
 /// `char`, `text`) data. MS-TDS 2.2.5.1.2.
@@ -56,9 +59,10 @@ class Collation {
   }
 }
 
-/// Decodes [bytes] in Windows/OEM code page [codePage]. Double-byte Asian
-/// code pages (932, 936, 949, 950) are not yet supported: their ASCII range
-/// decodes correctly and other bytes become U+FFFD.
+/// Decodes [bytes] in Windows/OEM code page [codePage], including the
+/// double-byte Asian code pages 932 (Japanese), 936 (Simplified Chinese),
+/// 949 (Korean) and 950 (Traditional Chinese). Unknown code pages decode
+/// ASCII and replace other bytes with U+FFFD.
 String decodeCodePage(Uint8List bytes, int codePage) {
   if (codePage == 65001) return utf8.decode(bytes, allowMalformed: true);
   var ascii = true;
@@ -69,10 +73,12 @@ String decodeCodePage(Uint8List bytes, int codePage) {
     }
   }
   if (ascii) return String.fromCharCodes(bytes);
+  final dbcs = _DbcsTable.forCodePage(codePage);
+  if (dbcs != null) return dbcs.decode(bytes);
   final table = singleByteCodePages[codePage];
   final out = StringBuffer();
   if (table == null) {
-    // Unsupported (DBCS) code page.
+    // Unsupported code page.
     for (final b in bytes) {
       out.writeCharCode(b < 0x80 ? b : 0xFFFD);
     }
@@ -155,5 +161,61 @@ int _codePageForLcid(int lcid) {
       return 1258;
     default:
       return 1252;
+  }
+}
+
+/// Lookup table for a double-byte code page, decompressed on first use.
+class _DbcsTable {
+  _DbcsTable._(this._table);
+
+  static final _cache = <int, _DbcsTable>{};
+
+  static _DbcsTable? forCodePage(int codePage) {
+    final cached = _cache[codePage];
+    if (cached != null) return cached;
+    final encoded = dbcsCodePageTables[codePage];
+    if (encoded == null) return null;
+    final raw = ZLibCodec().decode(base64.decode(encoded));
+    final bytes = Uint8List.fromList(raw);
+    final table = Uint16List(bytes.length ~/ 2);
+    final data = ByteData.sublistView(bytes);
+    for (var i = 0; i < table.length; i++) {
+      table[i] = data.getUint16(i * 2, Endian.little);
+    }
+    return _cache[codePage] = _DbcsTable._(table);
+  }
+
+  /// [0..127]: single bytes 0x80-0xFF (0 = lead byte); then 191 trail
+  /// entries (0x40-0xFE) per lead byte 0x81-0xFE.
+  final Uint16List _table;
+
+  String decode(Uint8List bytes) {
+    final out = StringBuffer();
+    for (var i = 0; i < bytes.length; i++) {
+      final b = bytes[i];
+      if (b < 0x80) {
+        out.writeCharCode(b);
+        continue;
+      }
+      final single = _table[b - 0x80];
+      if (single != 0) {
+        out.writeCharCode(single);
+        continue;
+      }
+      // Lead byte: needs a valid trail byte.
+      if (i + 1 >= bytes.length) {
+        out.writeCharCode(0xFFFD);
+        break;
+      }
+      final trail = bytes[i + 1];
+      if (b < 0x81 || trail < 0x40 || trail > 0xFE) {
+        out.writeCharCode(0xFFFD);
+        continue;
+      }
+      final c = _table[128 + (b - 0x81) * 191 + (trail - 0x40)];
+      out.writeCharCode(c == 0 ? 0xFFFD : c);
+      i++;
+    }
+    return out.toString();
   }
 }

@@ -85,6 +85,9 @@ class TdsTransport {
   /// Whether TLS currently protects the connection.
   bool get isEncrypted => _tls != null;
 
+  /// DER of the server certificate while TLS is active (channel binding).
+  Uint8List? get peerCertificateDer => _tls?.peerCertificate?.der;
+
   // ---------------------------------------------------------------- reading
 
   void _onRawData(Uint8List data) {

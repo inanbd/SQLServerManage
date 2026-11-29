@@ -226,6 +226,30 @@ SELECT 4''');
     });
   });
 
+  group('double-byte code pages', () {
+    test('decode Japanese, Chinese and Korean', () {
+      String d(int cp, List<int> b) =>
+          decodeCodePage(Uint8List.fromList(b), cp);
+      expect(d(932, [147, 250, 150, 123, 140, 234, 177, 65]), '日本語ｱA');
+      expect(d(936, [214, 208, 206, 196, 188, 242, 204, 229]), '中文简体');
+      expect(d(949, [199, 209, 177, 185, 190, 238]), '한국어');
+      expect(d(950, [193, 99, 197, 233, 164, 164, 164, 229]), '繁體中文');
+    });
+
+    test('truncated and invalid sequences become U+FFFD', () {
+      expect(decodeCodePage(Uint8List.fromList([0x41, 147]), 932), 'A\uFFFD');
+      expect(decodeCodePage(Uint8List.fromList([147, 0x20, 0x42]), 932),
+          '\uFFFD B');
+    });
+
+    test('collations pick the right code page', () {
+      expect(Collation(0x0411, 0, 0, 0).codePage, 932); // Japanese
+      expect(Collation(0x0804, 0, 0, 0).codePage, 936); // Chinese PRC
+      expect(Collation(0x0412, 0, 0, 0).codePage, 949); // Korean
+      expect(Collation(0x0404, 0, 0, 0).codePage, 950); // Chinese Taiwan
+    });
+  });
+
   group('token parser', () {
     Uint8List sampleStream() {
       final w = ByteWriter();
