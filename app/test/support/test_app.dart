@@ -4,11 +4,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqlserver_manage/src/app/app.dart';
 import 'package:sqlserver_manage/src/connection/connection_profile.dart';
 import 'package:sqlserver_manage/src/connection/recent_connections.dart';
+import 'package:sqlserver_manage/src/auth/entra_auth.dart';
 import 'package:sqlserver_manage/src/data/providers.dart';
+import 'package:sqlserver_manage/src/platform/host_platform.dart';
+import 'package:sqlserver_manage/src/registered_servers/registered_servers_store.dart';
+import 'package:sqlserver_manage/src/security/secret_store.dart';
 import 'package:sqlserver_manage/src/shell/main_window.dart';
 import 'package:sqlserver_manage/src/workspace/connected_server.dart';
 import 'package:sqlserver_manage/src/workspace/workspace.dart';
 
+import 'fake_entra.dart';
 import 'fake_session.dart';
 
 /// Pumps the whole app with a fake session factory and in-memory storage.
@@ -16,20 +21,39 @@ Future<ProviderContainer> pumpApp(
   WidgetTester tester, {
   required FakeSessionFactory factory,
   RecentConnectionsStore? recent,
+  SecretStore? secrets,
+  RegisteredServersStore? registered,
+  EntraAuthenticator? entra,
+  HostPlatform platform = HostPlatform.linux,
+  List<Uri>? openedUrls,
   Size size = const Size(1400, 900),
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  await tester.pumpWidget(ProviderScope(
-    overrides: [
-      sessionFactoryProvider.overrideWithValue(factory),
-      recentConnectionsStoreProvider
-          .overrideWithValue(recent ?? MemoryRecentConnectionsStore()),
-    ],
-    child: const SqlServerManageApp(),
-  ));
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sessionFactoryProvider.overrideWithValue(factory),
+        recentConnectionsStoreProvider.overrideWithValue(
+          recent ?? MemoryRecentConnectionsStore(),
+        ),
+        secretStoreProvider.overrideWithValue(secrets ?? MemorySecretStore()),
+        registeredServersStoreProvider.overrideWithValue(
+          registered ?? MemoryRegisteredServersStore(),
+        ),
+        entraAuthenticatorProvider.overrideWithValue(
+          entra ?? FakeEntraAuthenticator(),
+        ),
+        hostPlatformProvider.overrideWithValue(platform),
+        browserLauncherProvider.overrideWithValue(
+          (uri) async => openedUrls?.add(uri),
+        ),
+      ],
+      child: const SqlServerManageApp(),
+    ),
+  );
   await tester.pump();
   return ProviderScope.containerOf(tester.element(find.byType(MainWindow)));
 }

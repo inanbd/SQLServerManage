@@ -42,6 +42,10 @@ dependencies:
   shared_preferences: ^2.5.6
   sqlserver_tds:
     path: ../packages/sqlserver_tds
+  flutter_secure_storage: ^11.2.0
+  url_launcher: ^6.3.3
+  sqlserver_entra:
+    path: ../packages/sqlserver_entra
 
 dev_dependencies:
   flutter_test:

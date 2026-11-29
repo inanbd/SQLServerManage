@@ -1,0 +1,17 @@
+name: sqlserver_entra
+description: >-
+  Microsoft Entra ID (Azure AD) token acquisition for Azure SQL in pure Dart:
+  interactive (PKCE + loopback), device code, client credentials and refresh
+  tokens, with a pluggable token cache.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  crypto: ^3.0.6
+
+dev_dependencies:
+  lints: ^5.1.0
+  test: ^1.25.0

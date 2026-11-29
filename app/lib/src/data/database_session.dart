@@ -1,4 +1,7 @@
+import 'package:sqlserver_entra/sqlserver_entra.dart';
 import 'package:sqlserver_tds/sqlserver_tds.dart';
+
+import '../security/secret_store.dart';
 
 /// The app's view of one SQL Server session.
 ///
@@ -85,6 +88,9 @@ class TdsDatabaseSession implements DatabaseSession {
 String describeError(Object error) {
   return switch (error) {
     SqlServerDriverException e => e.message,
+    EntraAuthException e => 'Microsoft Entra ID sign-in failed: ${e.message}',
+    EntraException e => e.message,
+    SecretStoreUnavailable e => e.message,
     _ => error.toString(),
   };
 }

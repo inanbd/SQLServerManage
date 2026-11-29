@@ -15,6 +15,7 @@ class ConnectedServer {
     required this.profile,
     required this.options,
     required this.explorerSession,
+    this.accountName,
   });
 
   final String id;
@@ -22,16 +23,23 @@ class ConnectedServer {
   final ConnectionOptions options;
   final DatabaseSession explorerSession;
 
+  /// Signed-in Entra account (or service principal application id).
+  final String? accountName;
+
   late final ExplorerController explorer = ExplorerController(this);
 
   ServerInfo get info => explorerSession.serverInfo;
 
   /// The login shown in the status bar.
   String get loginName => switch (profile.authKind) {
-        AuthKind.entraToken => 'Entra ID',
-        AuthKind.windowsIntegrated => 'Windows',
-        _ => profile.userName,
-      };
+    AuthKind.entraInteractive ||
+    AuthKind.entraDeviceCode ||
+    AuthKind.entraToken => accountName ?? 'Entra ID',
+    AuthKind.entraServicePrincipal =>
+      'app ${accountName ?? profile.clientId ?? ''}'.trim(),
+    AuthKind.windowsIntegrated => 'Windows',
+    _ => profile.userName,
+  };
 
   /// Server node label: `localhost,1433 (SQL Server 16.0.4135 - sa)`.
   String get explorerLabel =>
