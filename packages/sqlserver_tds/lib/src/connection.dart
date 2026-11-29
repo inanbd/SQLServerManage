@@ -200,15 +200,16 @@ class _TdsConnection implements SqlConnection {
       String host, int port, Duration Function() remaining) async {
     final certHost = options.hostNameInCertificate ?? host;
     final strict = options.encrypt == EncryptMode.strict;
-    final transport = await TdsTransport.connect(
-      host,
-      port,
-      timeout: remaining(),
-      strictTls: strict,
-      certificateHost: certHost,
-      trustServerCertificate: options.trustServerCertificate,
-    );
+    final transport =
+        await TdsTransport.connect(host, port, timeout: remaining());
     try {
+      if (strict) {
+        // TDS 8.0: TLS first, then PRELOGIN inside it.
+        await transport.startTls(
+            host: certHost,
+            trustServerCertificate: options.trustServerCertificate,
+            strict: true);
+      }
       return await _negotiate(options, transport, host, certHost)
           .timeout(remaining(), onTimeout: () {
         throw SqlConnectionException(
@@ -232,10 +233,9 @@ class _TdsConnection implements SqlConnection {
       EncryptMode.mandatory => PreloginEncryption.on,
       EncryptMode.strict => PreloginEncryption.notSupported,
     };
-    transport.send(
-        PacketType.prelogin,
-        buildPrelogin(
-            encryption: clientEncryption, fedAuthRequired: isFedAuth));
+    await transport.send(PacketType.prelogin,
+        buildPrelogin(encryption: clientEncryption, fedAuthRequired: isFedAuth),
+        allowRealign: false);
     final prelogin = parsePrelogin(await transport.readMessage());
 
     // ---- TLS (TDS 7.x)
@@ -278,20 +278,33 @@ class _TdsConnection implements SqlConnection {
       case SqlPasswordAuthentication():
         break;
     }
-    final login = buildLogin7(Login7Request(
+    // Under TLS, packets must fit Dart's TLS buffer (see TdsTransport).
+    final requestedPacketSize = transport.isEncrypted
+        ? options.packetSize.clamp(512, TdsTransport.maxTlsPacketSize)
+        : options.packetSize.clamp(512, 32767);
+    var login = buildLogin7(Login7Request(
       hostName: options.workstationId ?? _localHostName(),
       appName: options.applicationName,
       serverName: host,
       userName: auth is SqlPasswordAuthentication ? auth.userName : '',
       password: auth is SqlPasswordAuthentication ? auth.password : '',
       database: options.database ?? '',
-      packetSize: options.packetSize.clamp(512, 32767),
+      packetSize: requestedPacketSize,
       clientPid: pid,
       readOnlyIntent: options.applicationIntent == ApplicationIntent.readOnly,
       fedAuthToken: token,
       fedAuthEcho: prelogin.fedAuthRequired,
     ));
-    transport.send(PacketType.login7, login);
+    final padding = transport.loginPadding(login.length);
+    if (padding > 0) {
+      // Trailing bytes after the variable data are ignored by the server.
+      login = (BytesBuilder(copy: false)
+            ..add(login)
+            ..add(Uint8List(padding)))
+          .takeBytes();
+      ByteData.sublistView(login).setUint32(0, login.length, Endian.little);
+    }
+    await transport.send(PacketType.login7, login, allowRealign: false);
 
     // ---- Login response
     final parser = TokenParser();
@@ -434,7 +447,7 @@ class _TdsConnection implements SqlConnection {
     }
 
     try {
-      _transport.send(PacketType.sqlBatch, _batchPayload(sql));
+      await _transport.send(PacketType.sqlBatch, _batchPayload(sql));
       while (true) {
         final packet = await _transport.readPacket();
         _parser.add(packet.payload);

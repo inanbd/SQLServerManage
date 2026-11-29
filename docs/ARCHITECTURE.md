@@ -51,6 +51,29 @@ unwraps the server's, and switches to raw pass-through once the handshake
 completes. It tracks TLS record boundaries to switch at exactly the right
 record for both TLS 1.2 and TLS 1.3.
 
+#### One TDS packet per TLS record
+
+SQL Server drops the connection if a TDS packet is split across TLS
+records, or if two packets share one record. Dart encrypts whatever
+contiguous plaintext sits in its internal 8 KiB ring buffer, which does not
+rewind, so large or unlucky writes get split. The transport therefore:
+
+- writes one packet at a time and waits until the tunnel has seen its TLS
+  record before writing the next one;
+- caps the packet size at 4096 bytes under TLS, so full packets tile the
+  ring exactly;
+- tracks the ring position. Before a message whose packets would straddle
+  the ring's end, it sends filler messages flagged `IGNORE` to realign (the
+  server answers each with a `DONE`, which is discarded). It also keeps room
+  for an 8-byte ATTENTION packet after every request;
+- pads LOGIN7 with trailing bytes in the rare case where it would straddle,
+  because fillers are not allowed before login.
+
+If a packet is ever split anyway (for example, after a Dart SDK change to the
+buffer size), the tunnel detects it and fails with a clear error instead of
+a silent disconnect. The integration suite exercises every ring position with
+random batch sizes and cancels.
+
 ### Streaming and cancellation
 
 `SqlConnection.execute()` returns a `Stream<QueryEvent>` that follows the

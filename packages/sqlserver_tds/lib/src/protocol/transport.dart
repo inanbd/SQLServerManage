@@ -8,48 +8,47 @@ import 'packet.dart';
 
 /// Moves TDS packets over TCP, optionally through TLS.
 ///
+/// ## TLS
+///
 /// TDS 7.x negotiates TLS *inside* the TDS stream: handshake records travel
 /// wrapped in PRELOGIN packets, and only afterwards does TLS run directly on
-/// the socket. Dart's [SecureSocket] can only wrap a real socket, so the
-/// handshake goes through a loopback socket pair and [_TlsTunnel] does the
-/// wrapping/unwrapping between that pair and the server connection.
+/// the socket. Dart's [SecureSocket] can only wrap a real socket, so TLS runs
+/// on one end of a loopback socket pair and [_TlsTunnel] relays between the
+/// other end and the server, wrapping/unwrapping handshake records. TDS 8.0
+/// (strict) uses the same tunnel in pass-through mode.
+///
+/// ## One TDS packet per TLS record
+///
+/// SQL Server requires every TDS packet to arrive in exactly one TLS record:
+/// a packet split across records, or two packets in one record, makes it
+/// drop the connection. Dart encrypts whatever contiguous plaintext sits in
+/// its internal ring buffer (8 KiB, starting at its midpoint), so a packet
+/// that straddles the ring's end is split. The transport therefore
+///  * writes one packet at a time and waits until the tunnel has seen its
+///    record before writing the next one, and
+///  * tracks the ring position and, between requests, realigns it with
+///    "ignored" TDS messages (status IGNORE|EOM, answered by a DONE that is
+///    discarded) so no packet straddles the end. Packets are capped at
+///    4096 bytes so full packets tile the ring exactly.
 class TdsTransport {
   TdsTransport._(this._socket) {
     _writeTarget = _socket;
+    _socket.done.ignore();
     _rawSub = _socket.listen(_onRawData,
         onError: _onError, onDone: _onRawDone, cancelOnError: true);
     _sourceSub = _rawSub;
   }
 
-  /// Opens a TCP connection. With [strictTls] (TDS 8.0) TLS is established
-  /// immediately with ALPN `tds/8.0`.
+  /// Opens a TCP connection to the server.
   static Future<TdsTransport> connect(
     String host,
     int port, {
     required Duration timeout,
-    bool strictTls = false,
-    String? certificateHost,
-    bool trustServerCertificate = false,
   }) async {
     try {
-      final Socket socket;
-      if (strictTls) {
-        socket = await SecureSocket.connect(
-          host,
-          port,
-          timeout: timeout,
-          supportedProtocols: const ['tds/8.0'],
-          onBadCertificate: (_) => trustServerCertificate,
-        );
-      } else {
-        socket = await Socket.connect(host, port, timeout: timeout);
-      }
+      final socket = await Socket.connect(host, port, timeout: timeout);
       socket.setOption(SocketOption.tcpNoDelay, true);
       return TdsTransport._(socket);
-    } on HandshakeException catch (e) {
-      throw SqlConnectionException(
-          'TLS handshake with $host,$port failed. ${_certHint(trustServerCertificate)}',
-          e);
     } on SocketException catch (e) {
       throw SqlConnectionException(
           'Could not connect to $host,$port: ${e.osError?.message ?? e.message}',
@@ -84,7 +83,7 @@ class TdsTransport {
   Future<void> get done => _done.future;
 
   /// Whether TLS currently protects the connection.
-  bool get isEncrypted => _tls != null || _socket is SecureSocket;
+  bool get isEncrypted => _tls != null;
 
   // ---------------------------------------------------------------- reading
 
@@ -176,35 +175,176 @@ class TdsTransport {
 
   // ---------------------------------------------------------------- writing
 
-  void send(int type, Uint8List payload, {int extraStatus = 0}) {
+  Future<void> _writeChain = Future.value();
+
+  /// Sends one message. Completes once it has been handed to the network.
+  ///
+  /// With [allowRealign] (between requests, after login) the transport may
+  /// first exchange "ignored" messages with the server to realign TLS
+  /// records; their responses are consumed here.
+  Future<void> send(int type, Uint8List payload,
+      {int extraStatus = 0, bool allowRealign = true}) {
     if (_closed) {
-      throw _error ?? const SqlConnectionException('The connection is closed.');
+      return Future.error(
+          _error ?? const SqlConnectionException('The connection is closed.'));
     }
     final packets =
         encodeMessage(type, payload, packetSize, extraStatus: extraStatus);
-    if (packets.length == 1) {
-      _writeTarget.add(packets.first);
-    } else {
+    if (_tls == null) {
       final b = BytesBuilder(copy: false);
       packets.forEach(b.add);
       _writeTarget.add(b.takeBytes());
+      return Future.value();
+    }
+    return _enqueueWrite(() => _sendAligned(packets, allowRealign));
+  }
+
+  /// Sends an ATTENTION (cancel) signal after any message being written.
+  void sendAttention() {
+    if (_closed) return;
+    final packet = Uint8List.fromList(
+        [PacketType.attention, PacketStatus.endOfMessage, 0, 8, 0, 0, 1, 0]);
+    if (_tls == null) {
+      _writeTarget.add(packet);
+    } else {
+      _enqueueWrite(() => _sendAligned([packet], false)).ignore();
     }
   }
 
-  void sendAttention() {
-    if (_closed) return;
-    _writeTarget.add(Uint8List.fromList(
-        [PacketType.attention, PacketStatus.endOfMessage, 0, 8, 0, 0, 1, 0]));
+  Future<void> _enqueueWrite(Future<void> Function() write) {
+    final result = _writeChain.then((_) => write());
+    _writeChain = result.catchError((_) {});
+    return result;
+  }
+
+  // ------------------------------------------------- TLS record alignment
+
+  /// Size of Dart's TLS plaintext ring buffer (SSLFilter, dart:io).
+  static const _ringSize = 8192;
+  int _ringPos = _ringSize ~/ 2;
+  final _recordWaiters = ListQueue<Completer<void>>();
+
+  /// Largest packet size usable while TLS is active.
+  static const maxTlsPacketSize = _ringSize ~/ 2;
+
+  /// Whether [lengths] can be written starting at ring position [pos]
+  /// without straddling the ring end, leaving room for an ATTENTION.
+  static bool _fits(int pos, List<int> lengths) {
+    var p = pos;
+    for (final l in lengths) {
+      if (p + l > _ringSize) return false;
+      p = (p + l) % _ringSize;
+    }
+    final remaining = p == 0 ? _ringSize : _ringSize - p;
+    return remaining == 8 || remaining >= 16;
+  }
+
+  /// Bytes to append to a single-packet LOGIN7 of [length] bytes so that it
+  /// can be sent without realignment (which is not possible before login).
+  int loginPadding(int length) {
+    if (_tls == null) return 0;
+    var pad = 0;
+    while (!_fits(_ringPos, _packetLengths(length + pad))) {
+      pad++;
+    }
+    return pad;
+  }
+
+  List<int> _packetLengths(int payloadLength) {
+    final perPacket = packetSize - packetHeaderLength;
+    final lengths = <int>[];
+    var left = payloadLength;
+    do {
+      final chunk = left > perPacket ? perPacket : left;
+      lengths.add(chunk + packetHeaderLength);
+      left -= chunk;
+    } while (left > 0);
+    return lengths;
+  }
+
+  Future<void> _sendAligned(List<Uint8List> packets, bool allowRealign) async {
+    final lengths = [for (final p in packets) p.length];
+    if (!_fits(_ringPos, lengths)) {
+      final target = [0, _ringSize ~/ 2]
+          .firstWhere((t) => _fits(t, lengths), orElse: () => -1);
+      if (!allowRealign || target < 0) {
+        throw const SqlConnectionException(
+            'Cannot frame this message for TLS (unsupported packet size).');
+      }
+      await _realignTo(target);
+    }
+    for (final p in packets) {
+      await _writeRecord(p);
+    }
+  }
+
+  /// Advances the ring to [target] with ignored filler messages.
+  Future<void> _realignTo(int target) async {
+    while (_ringPos != target) {
+      final segmentEnd = target > _ringPos ? target : _ringSize;
+      final gap = segmentEnd - _ringPos;
+      if (gap < packetHeaderLength) {
+        throw const SqlConnectionException('TLS record alignment failed.');
+      }
+      final maxChunk = packetSize;
+      // Chunks of at most maxChunk bytes, none shorter than a header.
+      final chunk = gap <= maxChunk
+          ? gap
+          : (gap - maxChunk >= packetHeaderLength
+              ? maxChunk
+              : gap - packetHeaderLength);
+      await _writeRecord(_fillerPacket(chunk));
+      // The server answers an ignored message with a DONE; discard it.
+      await readMessage();
+    }
+  }
+
+  static Uint8List _fillerPacket(int length) {
+    final p = Uint8List(length);
+    p[0] = PacketType.sqlBatch;
+    p[1] = PacketStatus.endOfMessage | PacketStatus.ignore;
+    p[2] = length >> 8;
+    p[3] = length & 0xFF;
+    p[6] = 1;
+    return p;
+  }
+
+  /// Writes one packet as one TLS record and waits until it is on the wire.
+  Future<void> _writeRecord(Uint8List packet) {
+    final tls = _tls;
+    if (tls == null || _closed) {
+      return Future.error(
+          _error ?? const SqlConnectionException('The connection is closed.'));
+    }
+    final waiter = Completer<void>();
+    _recordWaiters.add(waiter);
+    tls.add(packet);
+    _ringPos = (_ringPos + packet.length) % _ringSize;
+    return waiter.future;
+  }
+
+  /// The tunnel saw the client send an application-data record.
+  void _onClientRecord() {
+    if (_recordWaiters.isEmpty) {
+      _fail(const SqlConnectionException(
+          'TLS record framing mismatch: a TDS packet was split across TLS '
+          'records. Please report this with your Dart SDK version.'));
+      return;
+    }
+    _recordWaiters.removeFirst().complete();
   }
 
   // ---------------------------------------------------------------- TLS
 
-  /// Runs the TDS 7.x TLS handshake. With [loginOnly], TLS is dropped again
-  /// right after the LOGIN7 message, as MS-TDS requires for ENCRYPT_OFF.
+  /// Starts TLS. [strict] is TDS 8.0 (TLS before any TDS traffic, ALPN
+  /// `tds/8.0`); otherwise this is the TDS 7.x handshake inside PRELOGIN
+  /// packets. With [loginOnly], TLS is dropped right after LOGIN7, as
+  /// MS-TDS requires when both sides chose ENCRYPT_OFF.
   Future<void> startTls({
     required String host,
     required bool trustServerCertificate,
-    required bool loginOnly,
+    bool loginOnly = false,
+    bool strict = false,
   }) async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     late Socket clientEnd;
@@ -219,13 +359,16 @@ class TdsTransport {
     }
     clientEnd.setOption(SocketOption.tcpNoDelay, true);
     serverEnd.setOption(SocketOption.tcpNoDelay, true);
+    serverEnd.done.ignore();
 
     final tunnel = _TlsTunnel(
       server: _socket,
       pipe: serverEnd,
       packetSize: packetSize,
       loginOnly: loginOnly,
+      passThrough: strict,
       onPlaintextFromServer: _onLoginOnlyPlaintext,
+      onClientRecord: _onClientRecord,
       onError: (e) => _fail(SqlConnectionException('TLS tunnel error.', e)),
     );
     _tunnel = tunnel;
@@ -234,8 +377,10 @@ class TdsTransport {
       final tls = await SecureSocket.secure(
         clientEnd,
         host: host,
+        supportedProtocols: strict ? const ['tds/8.0'] : null,
         onBadCertificate: (_) => trustServerCertificate,
       );
+      tls.done.ignore();
       _tls = tls;
       _writeTarget = tls;
       final sub = tls.listen(_onPlainData,
@@ -247,6 +392,14 @@ class TdsTransport {
       _tunnel = null;
       throw SqlConnectionException(
           'TLS handshake failed. ${_certHint(trustServerCertificate)}', e);
+    } on SocketException catch (e) {
+      tunnel.close();
+      _tunnel = null;
+      throw SqlConnectionException(
+          'The server closed the connection during the TLS handshake.'
+          '${strict ? ' Strict (TDS 8.0) encryption needs SQL Server 2022+ '
+              'with a valid certificate.' : ''}',
+          e);
     }
   }
 
@@ -264,8 +417,9 @@ class TdsTransport {
     _tls = null;
     _writeTarget = _socket;
     _sourceSub = _rawSub;
-    if (_paused) {
-      _paused = false;
+    _paused = false;
+    while (_recordWaiters.isNotEmpty) {
+      _recordWaiters.removeFirst().complete();
     }
     _tlsSub?.cancel();
     _tlsSub = null;
@@ -284,6 +438,10 @@ class TdsTransport {
 
   void _shutdown() {
     _closed = true;
+    while (_recordWaiters.isNotEmpty) {
+      _recordWaiters.removeFirst().completeError(
+          _error ?? const SqlConnectionException('The connection is closed.'));
+    }
     _tunnel?.close();
     _tlsSub?.cancel();
     _tls?.destroy();
@@ -299,16 +457,18 @@ String _certHint(bool trusted) => trusted
         '"Trust server certificate".';
 
 /// Relays TLS between the loopback pipe (where [SecureSocket] runs) and the
-/// server socket, wrapping handshake records in PRELOGIN packets.
+/// server socket, wrapping TDS 7.x handshake records in PRELOGIN packets.
 class _TlsTunnel {
   _TlsTunnel({
     required this.server,
     required this.pipe,
     required this.packetSize,
     required this.loginOnly,
+    required bool passThrough,
     required this.onPlaintextFromServer,
+    required this.onClientRecord,
     required this.onError,
-  }) {
+  }) : _wrapHandshake = !passThrough {
     _pipeSub = pipe.listen(_fromClient,
         onError: onError, onDone: () {}, cancelOnError: true);
   }
@@ -318,14 +478,19 @@ class _TlsTunnel {
   final int packetSize;
   final bool loginOnly;
   final void Function(Uint8List) onPlaintextFromServer;
+  final void Function() onClientRecord;
   final void Function(Object) onError;
   late final StreamSubscription<Uint8List> _pipeSub;
 
   final _clientBuf = BytesBuilder(copy: true);
   final _serverBuf = BytesBuilder(copy: true);
 
-  /// Client records now go to the server unwrapped.
-  bool _clientRaw = false;
+  /// TDS 7.x: handshake records travel inside PRELOGIN packets.
+  /// TDS 8.0: everything is sent as-is.
+  final bool _wrapHandshake;
+
+  /// The client finished its side of the TLS handshake.
+  bool _clientHandshakeDone = false;
 
   /// The server sent encrypted records during the handshake (TLS 1.3).
   bool _serverTls13 = false;
@@ -340,7 +505,7 @@ class _TlsTunnel {
   void _fromClient(Uint8List data) {
     if (_closed) return;
     _clientBuf.add(data);
-    var buf = _clientBuf.takeBytes();
+    final buf = _clientBuf.takeBytes();
     var offset = 0;
     final wrapped = BytesBuilder(copy: false);
     while (buf.length - offset >= 5) {
@@ -350,25 +515,30 @@ class _TlsTunnel {
       final type = buf[offset];
       offset += recordLength;
 
-      if (!_clientRaw) {
+      if (!_clientHandshakeDone) {
+        var isHandshake = true;
         if (type == _recordApplicationData) {
-          if (_serverTls13) {
-            // TLS 1.3: the client's Finished is the first encrypted record.
+          // TLS 1.3: the first encrypted client record is its Finished.
+          // TLS 1.2: the first one is already application data.
+          _clientHandshakeDone = true;
+          isHandshake = _serverTls13;
+        }
+        if (isHandshake) {
+          if (_wrapHandshake) {
             wrapped.add(record);
-            _clientRaw = true;
-            continue;
+          } else {
+            server.add(Uint8List.fromList(record));
           }
-          // TLS 1.2: handshake is over; this is application data.
-          _clientRaw = true;
-        } else {
-          wrapped.add(record);
           continue;
         }
       }
       // Raw (post-handshake) record.
       _flushWrapped(wrapped);
       server.add(Uint8List.fromList(record));
-      if (loginOnly && type == _recordApplicationData) _loginSent = true;
+      if (type == _recordApplicationData) {
+        if (loginOnly) _loginSent = true;
+        onClientRecord();
+      }
     }
     _flushWrapped(wrapped);
     if (offset < buf.length) {
@@ -438,7 +608,7 @@ class _TlsTunnel {
   int _recordRemaining = 0;
 
   void _forwardToClient(Uint8List bytes) {
-    if (!_clientRaw) {
+    if (!_clientHandshakeDone) {
       var i = 0;
       while (i < bytes.length) {
         if (_recordRemaining > 0) {

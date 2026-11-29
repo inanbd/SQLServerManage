@@ -244,6 +244,24 @@ CREATE OR ALTER PROCEDURE #p AS BEGIN SELECT 1 AS x; RETURN 3; END''');
     expect(r.scalar, 1);
   }, skip: _skip);
 
+  test('TLS framing holds for random batch sizes and cancels', () async {
+    // Exercises TLS record alignment: every size, every ring position.
+    var seed = 42;
+    int next(int max) =>
+        (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % max;
+    for (var i = 0; i < 150; i++) {
+      final n = i % 10 == 0 ? next(40000) : next(3000);
+      final r = await conn.query("SELECT LEN(N'${'y' * n}') AS n, $i AS i");
+      expect(r.first.rows.single, [n, i]);
+      if (i % 25 == 0) {
+        final sub = conn.execute("WAITFOR DELAY '00:00:05'").listen((_) {});
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await conn.cancel();
+        await sub.asFuture<void>();
+      }
+    }
+  }, skip: _skip);
+
   test('severity 20 error closes the connection', () async {
     await expectLater(
       conn.query("RAISERROR('fatal', 20, 1) WITH LOG"),

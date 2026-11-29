@@ -72,7 +72,7 @@ class SqlMessage {
 
   /// Formats the message the way SSMS's Messages tab does.
   String format() {
-    if (!isError && number == 0) return message;
+    if (!isError) return message; // PRINT / informational: text only
     final proc = procedureName.isEmpty ? '' : ', Procedure $procedureName';
     return 'Msg $number, Level $severity, State $state$proc, '
         'Line $lineNumber\n$message';

@@ -85,6 +85,10 @@ SELECT 4''');
         'SELECT 4',
       ]);
       expect(batches[1].repeat, 3);
+      // Leading blank lines are kept so error line numbers map correctly.
+      final b = splitBatches('PRINT 1\nGO\n\nSELECT 1;\nSELECT 2;');
+      expect(b[1].startLine, 2);
+      expect(b[1].text, '\nSELECT 1;\nSELECT 2;');
       expect(batches.map((b) => b.startLine).toList(), [0, 2, 6, 10]);
     });
   });

@@ -26,11 +26,13 @@ Driver
 - [x] Streaming with backpressure; cancel via ATTENTION
 - [x] Unit tests and integration tests against SQL Server 2022
 
-App (in progress)
-- [ ] Connect dialog, recent connections (no passwords stored)
-- [ ] Object Explorer (databases, tables, views, procedures, functions, columns, logins)
-- [ ] Tabbed T-SQL editor with highlighting, GO batches, execute selection, cancel
-- [ ] Results grid and Messages tab
+App
+- [x] Connect dialog (SQL login, pasted Entra token), recent connections (no passwords stored)
+- [x] Object Explorer (databases, tables, views, procedures, functions, columns, logins)
+  with New Query, Select Top 1000 Rows, Script as CREATE, Refresh
+- [x] Tabbed T-SQL editor with highlighting, GO batches, execute selection, cancel
+- [x] Results grid (virtualized, copy) and Messages tab with error line mapping
+- [x] Adaptive layout: Object Explorer becomes a drawer on narrow screens
 
 > TDS 8.0 strict mode could not be verified end-to-end in CI: SQL Server 2022
 > *in Docker* rejects strict connections with error 17821 even with a valid
@@ -48,6 +50,7 @@ App (in progress)
 
 ## Phase 3: query experience
 
+- [ ] T-SQL-specific highlighting grammar (currently highlight.js generic SQL)
 - [ ] IntelliSense: schema-aware completion (tables, columns, procedures)
 - [ ] Results to text / to file (CSV, JSON), save and open `.sql` files
 - [ ] Estimated and actual graphical execution plans (showplan XML)

@@ -17,6 +17,8 @@ List<SqlBatch> splitBatches(String script) {
   final batches = <SqlBatch>[];
   final current = StringBuffer();
   var batchStartLine = 0;
+  // Keep leading blank lines so server line numbers stay correct.
+  var atBatchStart = true;
   var inBlockComment = 0;
   var inString = false;
   var inBracket = false;
@@ -40,9 +42,11 @@ List<SqlBatch> splitBatches(String script) {
       }
       current.clear();
       batchStartLine = lineNo + 1;
+      atBatchStart = true;
       continue;
     }
-    if (current.isNotEmpty) current.write('\n');
+    if (!atBatchStart) current.write('\n');
+    atBatchStart = false;
     current.write(line);
 
     // Track lexical state across lines.
