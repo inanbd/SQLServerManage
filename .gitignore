@@ -1,0 +1,16 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+pubspec_overrides.yaml
+*.iml
+.idea/
+.vscode/
+coverage/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Library packages do not commit lock files (the app does)
+packages/**/pubspec.lock

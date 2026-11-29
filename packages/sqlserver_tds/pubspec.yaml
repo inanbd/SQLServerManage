@@ -1,0 +1,16 @@
+name: sqlserver_tds
+description: >-
+  A pure-Dart client for Microsoft SQL Server that speaks the TDS protocol
+  directly over TCP. No native drivers, no ODBC, no companion service.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  crypto: ^3.0.6
+
+dev_dependencies:
+  lints: ^5.1.0
+  test: ^1.25.0
