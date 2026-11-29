@@ -21,8 +21,8 @@ class QueryTabController extends ChangeNotifier {
     required this.sessionFactory,
     String? database,
     String initialText = '',
-  })  : database = database ?? server.options.database ?? 'master',
-        editor = CodeLineEditingController.fromText(initialText);
+  }) : database = database ?? server.options.database ?? 'master',
+       editor = CodeLineEditingController.fromText(initialText);
 
   final String id;
   final String title;
@@ -55,7 +55,8 @@ class QueryTabController extends ChangeNotifier {
 
   bool get isConnected => _session?.isOpen ?? false;
   bool get isRunning =>
-      status == ExecutionStatus.executing || status == ExecutionStatus.connecting;
+      status == ExecutionStatus.executing ||
+      status == ExecutionStatus.connecting;
   Duration get elapsed => _stopwatch.elapsed;
 
   int get totalRows => resultSets.fold(0, (sum, rs) => sum + rs.totalRows);
@@ -73,8 +74,9 @@ class QueryTabController extends ChangeNotifier {
     connectionError = null;
     _notify();
     try {
-      final session =
-          await sessionFactory.open(server.options.copyWith(database: database));
+      final session = await sessionFactory.open(
+        server.options.copyWith(database: database),
+      );
       if (_disposed) {
         await session.close();
         return null;
@@ -85,12 +87,14 @@ class QueryTabController extends ChangeNotifier {
           ? ExecutionStatus.idle
           : previous;
       // Notice when the server drops the connection.
-      unawaited(session.done.then((_) {
-        if (!_disposed && identical(_session, session)) {
-          _session = null;
-          _notify();
-        }
-      }));
+      unawaited(
+        session.done.then((_) {
+          if (!_disposed && identical(_session, session)) {
+            _session = null;
+            _notify();
+          }
+        }),
+      );
       _notify();
       return session;
     } catch (e) {
@@ -105,7 +109,8 @@ class QueryTabController extends ChangeNotifier {
   Future<void> execute() async {
     if (isRunning) return;
     final selection = editor.selection;
-    final hasSelection = !selection.isCollapsed && editor.selectedText.trim().isNotEmpty;
+    final hasSelection =
+        !selection.isCollapsed && editor.selectedText.trim().isNotEmpty;
     final text = hasSelection ? editor.selectedText : editor.text;
     final lineOffset = hasSelection ? selection.startIndex : 0;
     await run(text, lineOffset: lineOffset);
@@ -122,7 +127,10 @@ class QueryTabController extends ChangeNotifier {
     _stopwatch
       ..reset()
       ..start();
-    _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) => _notify());
+    _ticker = Timer.periodic(
+      const Duration(milliseconds: 250),
+      (_) => _notify(),
+    );
 
     final batches = splitBatches(script);
     var hadError = false;
@@ -131,8 +139,12 @@ class QueryTabController extends ChangeNotifier {
     final session = await ensureConnected();
     if (session == null) {
       _finish(ExecutionStatus.failed);
-      messages.add(QueryMessage(connectionError ?? 'Not connected.',
-          kind: MessageKind.error));
+      messages.add(
+        QueryMessage(
+          connectionError ?? 'Not connected.',
+          kind: MessageKind.error,
+        ),
+      );
       resultsTabIndex = 1;
       _notify();
       return;
@@ -145,8 +157,12 @@ class QueryTabController extends ChangeNotifier {
       outer:
       for (final batch in batches) {
         if (batch.repeat > 1) {
-          messages.add(const QueryMessage('Beginning execution loop',
-              kind: MessageKind.system));
+          messages.add(
+            const QueryMessage(
+              'Beginning execution loop',
+              kind: MessageKind.system,
+            ),
+          );
         }
         for (var i = 0; i < batch.repeat; i++) {
           await for (final event in session.execute(batch.text)) {
@@ -158,8 +174,12 @@ class QueryTabController extends ChangeNotifier {
                 if (resultSets.isNotEmpty) resultSets.last.addRows(rows);
               case StatementCompleted(:final rowCount):
                 if (rowCount != null) {
-                  messages.add(QueryMessage(rowsAffectedText(rowCount),
-                      kind: MessageKind.rowCount));
+                  messages.add(
+                    QueryMessage(
+                      rowsAffectedText(rowCount),
+                      kind: MessageKind.rowCount,
+                    ),
+                  );
                   producedOutput = true;
                 }
               case MessageReceived(:final message):
@@ -180,9 +200,12 @@ class QueryTabController extends ChangeNotifier {
           if (_cancelRequested) break outer;
         }
         if (batch.repeat > 1) {
-          messages.add(QueryMessage(
+          messages.add(
+            QueryMessage(
               'Batch execution completed ${batch.repeat} times.',
-              kind: MessageKind.system));
+              kind: MessageKind.system,
+            ),
+          );
         }
       }
     } catch (e) {
@@ -193,8 +216,12 @@ class QueryTabController extends ChangeNotifier {
     }
 
     if (_cancelRequested) {
-      messages.add(const QueryMessage('Query was cancelled by user.',
-          kind: MessageKind.error));
+      messages.add(
+        const QueryMessage(
+          'Query was cancelled by user.',
+          kind: MessageKind.error,
+        ),
+      );
       _finish(ExecutionStatus.cancelled);
     } else if (hadError) {
       _finish(ExecutionStatus.completedWithErrors);
@@ -206,8 +233,12 @@ class QueryTabController extends ChangeNotifier {
     }
     messages
       ..add(const QueryMessage('', kind: MessageKind.system))
-      ..add(QueryMessage(completionTimeText(DateTime.now()),
-          kind: MessageKind.system));
+      ..add(
+        QueryMessage(
+          completionTimeText(DateTime.now()),
+          kind: MessageKind.system,
+        ),
+      );
     resultsTabIndex = resultSets.isEmpty ? 1 : 0;
     _notify();
   }
@@ -230,8 +261,10 @@ class QueryTabController extends ChangeNotifier {
       return;
     }
     try {
-      final result = await session.query('USE ${quoteIdentifier(newDatabase)};',
-          throwOnError: false);
+      final result = await session.query(
+        'USE ${quoteIdentifier(newDatabase)};',
+        throwOnError: false,
+      );
       for (final m in result.errors) {
         messages.add(QueryMessage(m.format(), kind: MessageKind.error));
       }
@@ -264,8 +297,9 @@ class QueryTabController extends ChangeNotifier {
   QueryMessage _toQueryMessage(SqlMessage m, SqlBatch batch, int lineOffset) {
     if (!m.isError) return QueryMessage(m.message);
     // Server line numbers are 1-based within the batch.
-    final editorLine =
-        m.lineNumber > 0 ? lineOffset + batch.startLine + m.lineNumber : null;
+    final editorLine = m.lineNumber > 0
+        ? lineOffset + batch.startLine + m.lineNumber
+        : null;
     final mapped = SqlMessage(
       number: m.number,
       state: m.state,
@@ -276,9 +310,11 @@ class QueryTabController extends ChangeNotifier {
       lineNumber: editorLine ?? m.lineNumber,
       isError: true,
     );
-    return QueryMessage(mapped.format(),
-        kind: MessageKind.error,
-        line: m.procedureName.isEmpty ? editorLine : null);
+    return QueryMessage(
+      mapped.format(),
+      kind: MessageKind.error,
+      line: m.procedureName.isEmpty ? editorLine : null,
+    );
   }
 
   /// Coalesces bursts of row events into at most ~12 rebuilds per second.

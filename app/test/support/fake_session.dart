@@ -6,12 +6,14 @@ import 'package:sqlserver_tds/sqlserver_tds.dart';
 /// Produces the events for one batch. [session] lets responders read or
 /// change the fake's current database.
 typedef FakeResponder = List<QueryEvent> Function(
-    String sql, FakeDatabaseSession session);
+  String sql,
+  FakeDatabaseSession session,
+);
 
 /// Opens [FakeDatabaseSession]s, or fails with [failure] if set.
 class FakeSessionFactory extends SessionFactory {
   FakeSessionFactory({FakeResponder? responder, this.failure})
-      : responder = responder ?? fakeCatalogResponder;
+    : responder = responder ?? fakeCatalogResponder;
 
   final FakeResponder responder;
   Object? failure;
@@ -47,14 +49,14 @@ class FakeDatabaseSession implements DatabaseSession {
 
   @override
   ServerInfo get serverInfo => const ServerInfo(
-        productName: 'Microsoft SQL Server',
-        majorVersion: 16,
-        minorVersion: 0,
-        buildNumber: 4135,
-        tdsVersion: 0x74000004,
-        spid: 52,
-        encrypted: true,
-      );
+    productName: 'Microsoft SQL Server',
+    majorVersion: 16,
+    minorVersion: 0,
+    buildNumber: 4135,
+    tdsVersion: 0x74000004,
+    spid: 52,
+    encrypted: true,
+  );
 
   @override
   bool get isOpen => !_done.isCompleted;
@@ -70,8 +72,10 @@ class FakeDatabaseSession implements DatabaseSession {
     executed.add(sql);
     _busy = true;
     try {
-      final use = RegExp(r'^\s*USE\s+\[?([^\];]+)\]?', caseSensitive: false)
-          .firstMatch(sql);
+      final use = RegExp(
+        r'^\s*USE\s+\[?([^\];]+)\]?',
+        caseSensitive: false,
+      ).firstMatch(sql);
       if (use != null) {
         final previous = database;
         database = use.group(1)!;
@@ -114,8 +118,11 @@ class FakeDatabaseSession implements DatabaseSession {
           break;
       }
     }
-    final result =
-        BatchResult(resultSets: sets, messages: messages, rowCounts: counts);
+    final result = BatchResult(
+      resultSets: sets,
+      messages: messages,
+      rowCounts: counts,
+    );
     if (throwOnError && result.hasErrors) {
       throw SqlServerException(result.errors);
     }
@@ -136,11 +143,14 @@ class FakeDatabaseSession implements DatabaseSession {
 SqlColumn col(String name, String type) =>
     SqlColumn(name: name, typeName: type, tdsType: 0);
 
-List<QueryEvent> resultSet(List<SqlColumn> columns, List<List<Object?>> rows) => [
-      ResultSetStarted(columns),
-      if (rows.isNotEmpty) RowsReceived(rows),
-      StatementCompleted(rowCount: rows.length, hasError: false, isFinal: false),
-    ];
+List<QueryEvent> resultSet(
+  List<SqlColumn> columns,
+  List<List<Object?>> rows,
+) => [
+  ResultSetStarted(columns),
+  if (rows.isNotEmpty) RowsReceived(rows),
+  StatementCompleted(rowCount: rows.length, hasError: false, isFinal: false),
+];
 
 SqlMessage serverError(String text, {int number = 208, int line = 1}) =>
     SqlMessage(
@@ -162,12 +172,24 @@ List<QueryEvent> fakeCatalogResponder(String sql, FakeDatabaseSession s) {
         [name, 'ONLINE'],
     ];
     return lower.contains('state_desc')
-        ? resultSet([col('name', 'nvarchar(128)'), col('state_desc', 'nvarchar(60)')], rows)
-        : resultSet([col('name', 'nvarchar(128)')], [for (final r in rows) [r[0]]]);
+        ? resultSet([
+            col('name', 'nvarchar(128)'),
+            col('state_desc', 'nvarchar(60)'),
+          ], rows)
+        : resultSet(
+            [col('name', 'nvarchar(128)')],
+            [
+              for (final r in rows) [r[0]],
+            ],
+          );
   }
   if (lower.contains('.sys.tables')) {
     return resultSet(
-      [col('schema_name', 'sysname'), col('name', 'sysname'), col('type', 'char(2)')],
+      [
+        col('schema_name', 'sysname'),
+        col('name', 'sysname'),
+        col('type', 'char(2)'),
+      ],
       [
         ['dbo', 'Customers', 'U '],
         ['dbo', 'Orders', 'U '],
@@ -176,16 +198,22 @@ List<QueryEvent> fakeCatalogResponder(String sql, FakeDatabaseSession s) {
   }
   if (lower.contains('.sys.views')) {
     return resultSet(
-      [col('schema_name', 'sysname'), col('name', 'sysname'), col('type', 'char(2)')],
+      [
+        col('schema_name', 'sysname'),
+        col('name', 'sysname'),
+        col('type', 'char(2)'),
+      ],
       [
         ['dbo', 'ActiveCustomers', 'V '],
       ],
     );
   }
   if (lower.contains('.sys.procedures') || lower.contains('.sys.objects')) {
-    return resultSet(
-        [col('schema_name', 'sysname'), col('name', 'sysname'), col('type', 'char(2)')],
-        const []);
+    return resultSet([
+      col('schema_name', 'sysname'),
+      col('name', 'sysname'),
+      col('type', 'char(2)'),
+    ], const []);
   }
   if (lower.contains('is_pk')) {
     return resultSet(
@@ -208,14 +236,21 @@ List<QueryEvent> fakeCatalogResponder(String sql, FakeDatabaseSession s) {
   }
   if (lower.contains('sys.columns as c') && lower.contains('select c.name\n')) {
     // "Select Top 1000 Rows" asks for column names only.
-    return resultSet([col('name', 'sysname')], [
-      ['Id'],
-      ['Name'],
-    ]);
+    return resultSet(
+      [col('name', 'sysname')],
+      [
+        ['Id'],
+        ['Name'],
+      ],
+    );
   }
   if (lower.contains('sys.server_principals')) {
     return resultSet(
-      [col('name', 'sysname'), col('type_desc', 'nvarchar(60)'), col('is_disabled', 'bit')],
+      [
+        col('name', 'sysname'),
+        col('type_desc', 'nvarchar(60)'),
+        col('is_disabled', 'bit'),
+      ],
       [
         ['sa', 'SQL_LOGIN', false],
       ],
@@ -223,20 +258,33 @@ List<QueryEvent> fakeCatalogResponder(String sql, FakeDatabaseSession s) {
   }
   if (lower.contains('missing_table')) {
     return [
-      MessageReceived(serverError("Invalid object name 'missing_table'.", line: 3)),
+      MessageReceived(
+        serverError("Invalid object name 'missing_table'.", line: 3),
+      ),
       const StatementCompleted(hasError: true, isFinal: true),
     ];
   }
   if (lower.contains('print')) {
     return [
-      const MessageReceived(SqlMessage(
-          number: 0, state: 1, severity: 0, message: 'hello', isError: false)),
+      const MessageReceived(
+        SqlMessage(
+          number: 0,
+          state: 1,
+          severity: 0,
+          message: 'hello',
+          isError: false,
+        ),
+      ),
       const StatementCompleted(hasError: false, isFinal: true),
     ];
   }
   if (lower.contains('select')) {
     return resultSet(
-      [col('Id', 'int'), col('Name', 'nvarchar(50)'), col('Price', 'decimal(10,2)')],
+      [
+        col('Id', 'int'),
+        col('Name', 'nvarchar(50)'),
+        col('Price', 'decimal(10,2)'),
+      ],
       [
         [1, 'Widget', SqlDecimal.parse('9.99')],
         [2, null, SqlDecimal.parse('15.00')],

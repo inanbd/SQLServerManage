@@ -15,8 +15,9 @@ abstract final class ValueFormat {
   /// Text shown in a grid cell. `null` becomes `NULL`.
   static String cell(Object? value) {
     final text = raw(value, maxBinaryBytes: maxBinaryBytes);
-    final clipped =
-        text.length > maxCellChars ? text.substring(0, maxCellChars) : text;
+    final clipped = text.length > maxCellChars
+        ? text.substring(0, maxCellChars)
+        : text;
     // The grid is single-line: show control whitespace as spaces.
     return clipped.replaceAll(_lineBreaks, ' ');
   }
@@ -33,7 +34,10 @@ abstract final class ValueFormat {
       int i => i.toString(),
       double d => formatDouble(d),
       Uint8List bytes => hex(bytes, maxBytes: maxBinaryBytes),
-      List<int> bytes => hex(Uint8List.fromList(bytes), maxBytes: maxBinaryBytes),
+      List<int> bytes => hex(
+        Uint8List.fromList(bytes),
+        maxBytes: maxBinaryBytes,
+      ),
       DateTime dt => dt.toIso8601String().replaceFirst('T', ' '),
       _ => value.toString(),
     };
@@ -49,8 +53,9 @@ abstract final class ValueFormat {
   }
 
   static String hex(Uint8List bytes, {int? maxBytes}) {
-    final take =
-        maxBytes == null || bytes.length <= maxBytes ? bytes.length : maxBytes;
+    final take = maxBytes == null || bytes.length <= maxBytes
+        ? bytes.length
+        : maxBytes;
     final b = StringBuffer('0x');
     for (var i = 0; i < take; i++) {
       b.write(_hexDigits[bytes[i] >> 4]);

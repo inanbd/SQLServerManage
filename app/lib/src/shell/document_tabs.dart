@@ -16,8 +16,9 @@ class DocumentArea extends ConsumerWidget {
     final workspace = ref.watch(workspaceProvider);
     final tabs = workspace.tabs;
     if (tabs.isEmpty) return const _Welcome();
-    final activeIndex =
-        tabs.indexWhere((t) => t.id == workspace.activeTabId).clamp(0, tabs.length - 1);
+    final activeIndex = tabs
+        .indexWhere((t) => t.id == workspace.activeTabId)
+        .clamp(0, tabs.length - 1);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -54,10 +55,8 @@ class _TabStrip extends ConsumerWidget {
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: tabs.length,
-        itemBuilder: (context, i) => _DocumentTab(
-          tab: tabs[i],
-          active: i == activeIndex,
-        ),
+        itemBuilder: (context, i) =>
+            _DocumentTab(tab: tabs[i], active: i == activeIndex),
       ),
     );
   }
@@ -76,7 +75,8 @@ class _DocumentTab extends ConsumerWidget {
     return ListenableBuilder(
       listenable: tab,
       builder: (context, _) {
-        final title = '${tab.title} - ${tab.server.profile.server}.${tab.database}'
+        final title =
+            '${tab.title} - ${tab.server.profile.server}.${tab.database}'
             ' (${tab.server.loginName})';
         return Tooltip(
           message: title,
@@ -150,8 +150,9 @@ class _Welcome extends ConsumerWidget {
             Text(
               'Connect to a SQL Server and open a query window to get started.',
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 16),
             Wrap(

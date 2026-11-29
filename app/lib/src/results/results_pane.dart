@@ -36,7 +36,9 @@ class ResultsPane extends StatelessWidget {
                   ),
                   _PaneTab(
                     key: const Key('results.tab.messages'),
-                    icon: hasErrors ? Icons.error_outline : Icons.message_outlined,
+                    icon: hasErrors
+                        ? Icons.error_outline
+                        : Icons.message_outlined,
                     iconColor: hasErrors ? scheme.error : null,
                     label: 'Messages',
                     selected: tab == 1,
@@ -123,30 +125,37 @@ class _ResultSets extends StatelessWidget {
       return Center(
         child: Text(
           controller.isRunning ? 'Executing…' : 'No results.',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }
     if (sets.length == 1) {
       return ResultsGrid(key: ObjectKey(sets.first), data: sets.first);
     }
-    return LayoutBuilder(builder: (context, constraints) {
-      // Each grid gets an equal share, but never less than 160 px; beyond
-      // that the stack scrolls.
-      final share = (constraints.maxHeight / sets.length).clamp(160.0, double.infinity);
-      return ListView.separated(
-        itemCount: sets.length,
-        separatorBuilder: (_, _) => Divider(
-          height: 6,
-          thickness: 6,
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        ),
-        itemBuilder: (context, i) => SizedBox(
-          height: share - (i < sets.length - 1 ? 6 : 0),
-          child: ResultsGrid(key: ObjectKey(sets[i]), data: sets[i]),
-        ),
-      );
-    });
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Each grid gets an equal share, but never less than 160 px; beyond
+        // that the stack scrolls.
+        final share = (constraints.maxHeight / sets.length).clamp(
+          160.0,
+          double.infinity,
+        );
+        return ListView.separated(
+          itemCount: sets.length,
+          separatorBuilder: (_, _) => Divider(
+            height: 6,
+            thickness: 6,
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          ),
+          itemBuilder: (context, i) => SizedBox(
+            height: share - (i < sets.length - 1 ? 6 : 0),
+            child: ResultsGrid(key: ObjectKey(sets[i]), data: sets[i]),
+          ),
+        );
+      },
+    );
   }
 }
 

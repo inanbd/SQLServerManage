@@ -19,20 +19,26 @@ abstract final class AppTheme {
     'Courier New',
   ];
 
-  static TextStyle mono(BuildContext context, {double size = 13, Color? color}) =>
-      TextStyle(
-        fontFamily: monoFamily,
-        fontFamilyFallback: monoFallback,
-        fontSize: size,
-        color: color,
-        height: 1.3,
-      );
+  static TextStyle mono(
+    BuildContext context, {
+    double size = 13,
+    Color? color,
+  }) => TextStyle(
+    fontFamily: monoFamily,
+    fontFamilyFallback: monoFallback,
+    fontSize: size,
+    color: color,
+    height: 1.3,
+  );
 
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
 
   static ThemeData _build(Brightness brightness) {
-    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+    final scheme = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: brightness,
+    );
     final base = ThemeData(
       colorScheme: scheme,
       brightness: brightness,
@@ -41,8 +47,13 @@ abstract final class AppTheme {
     );
     return base.copyWith(
       dividerTheme: DividerThemeData(
-          color: scheme.outlineVariant, thickness: 1, space: 1),
-      tooltipTheme: const TooltipThemeData(waitDuration: Duration(milliseconds: 500)),
+        color: scheme.outlineVariant,
+        thickness: 1,
+        space: 1,
+      ),
+      tooltipTheme: const TooltipThemeData(
+        waitDuration: Duration(milliseconds: 500),
+      ),
       inputDecorationTheme: const InputDecorationTheme(
         isDense: true,
         border: OutlineInputBorder(),

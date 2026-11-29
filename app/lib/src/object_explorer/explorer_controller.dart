@@ -9,11 +9,11 @@ import 'explorer_node.dart';
 /// loading, selection and refresh.
 class ExplorerController extends ChangeNotifier {
   ExplorerController(this.server)
-      : root = ExplorerNode(
-          id: 'server:${server.id}',
-          kind: ExplorerNodeKind.server,
-          label: '',
-        ) {
+    : root = ExplorerNode(
+        id: 'server:${server.id}',
+        kind: ExplorerNodeKind.server,
+        label: '',
+      ) {
     root.expanded = true;
     _load(root);
   }

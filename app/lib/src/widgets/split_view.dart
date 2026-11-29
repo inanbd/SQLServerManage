@@ -39,60 +39,70 @@ class _SplitViewState extends State<SplitView> {
   @override
   Widget build(BuildContext context) {
     final horizontal = widget.axis == Axis.horizontal;
-    return LayoutBuilder(builder: (context, constraints) {
-      final total = horizontal ? constraints.maxWidth : constraints.maxHeight;
-      final available = (total - _handle).clamp(0.0, double.infinity);
-      final maxFirst = (available - widget.minSecond).clamp(0.0, available);
-      final minFirst = widget.minFirst.clamp(0.0, maxFirst);
-      final desired = _fraction != null ? available * _fraction! : _firstSize;
-      final first = desired.clamp(minFirst, maxFirst);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final total = horizontal ? constraints.maxWidth : constraints.maxHeight;
+        final available = (total - _handle).clamp(0.0, double.infinity);
+        final maxFirst = (available - widget.minSecond).clamp(0.0, available);
+        final minFirst = widget.minFirst.clamp(0.0, maxFirst);
+        final desired = _fraction != null ? available * _fraction! : _firstSize;
+        final first = desired.clamp(minFirst, maxFirst);
 
-      void onDrag(double delta) {
-        setState(() {
-          final next = (first + delta).clamp(minFirst, maxFirst);
-          if (_fraction != null && available > 0) {
-            _fraction = next / available;
-          } else {
-            _firstSize = next;
-          }
-        });
-      }
+        void onDrag(double delta) {
+          setState(() {
+            final next = (first + delta).clamp(minFirst, maxFirst);
+            if (_fraction != null && available > 0) {
+              _fraction = next / available;
+            } else {
+              _firstSize = next;
+            }
+          });
+        }
 
-      final scheme = Theme.of(context).colorScheme;
-      final handle = MouseRegion(
-        cursor: horizontal
-            ? SystemMouseCursors.resizeColumn
-            : SystemMouseCursors.resizeRow,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragUpdate: horizontal ? (d) => onDrag(d.delta.dx) : null,
-          onVerticalDragUpdate: horizontal ? null : (d) => onDrag(d.delta.dy),
-          child: SizedBox(
-            width: horizontal ? _handle : null,
-            height: horizontal ? null : _handle,
-            child: Center(
-              child: Container(
-                width: horizontal ? 1 : null,
-                height: horizontal ? null : 1,
-                color: scheme.outlineVariant,
+        final scheme = Theme.of(context).colorScheme;
+        final handle = MouseRegion(
+          cursor: horizontal
+              ? SystemMouseCursors.resizeColumn
+              : SystemMouseCursors.resizeRow,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragUpdate: horizontal
+                ? (d) => onDrag(d.delta.dx)
+                : null,
+            onVerticalDragUpdate: horizontal ? null : (d) => onDrag(d.delta.dy),
+            child: SizedBox(
+              width: horizontal ? _handle : null,
+              height: horizontal ? null : _handle,
+              child: Center(
+                child: Container(
+                  width: horizontal ? 1 : null,
+                  height: horizontal ? null : 1,
+                  color: scheme.outlineVariant,
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      final children = <Widget>[
-        SizedBox(
-          width: horizontal ? first : null,
-          height: horizontal ? null : first,
-          child: widget.first,
-        ),
-        handle,
-        Expanded(child: widget.second),
-      ];
-      return horizontal
-          ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
-    });
+        final children = <Widget>[
+          SizedBox(
+            width: horizontal ? first : null,
+            height: horizontal ? null : first,
+            child: widget.first,
+          ),
+          handle,
+          Expanded(child: widget.second),
+        ];
+        return horizontal
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              );
+      },
+    );
   }
 }

@@ -23,7 +23,9 @@ Future<void> newQueryCommand(BuildContext context, WidgetRef ref) async {
     server = await showConnectDialog(context, ref);
     if (server == null) return;
   }
-  ref.read(workspaceProvider.notifier).newQuery(
+  ref
+      .read(workspaceProvider.notifier)
+      .newQuery(
         server,
         database: workspace.activeTab?.server == server
             ? workspace.activeTab?.database

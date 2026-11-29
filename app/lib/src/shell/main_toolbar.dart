@@ -112,11 +112,11 @@ class _ToolbarDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 1,
-        height: 22,
-        margin: const EdgeInsets.symmetric(horizontal: 6),
-        color: Theme.of(context).colorScheme.outlineVariant,
-      );
+    width: 1,
+    height: 22,
+    margin: const EdgeInsets.symmetric(horizontal: 6),
+    color: Theme.of(context).colorScheme.outlineVariant,
+  );
 }
 
 /// The "Available Databases" dropdown for the active query tab.
@@ -128,8 +128,10 @@ class _DatabasePicker extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final names = ref.watch(databaseNamesProvider(tab.server.id));
-    final list = <String>{...names.value ?? const <String>[], tab.database}.toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final list = <String>{
+      ...names.value ?? const <String>[],
+      tab.database,
+    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return Tooltip(
       message: 'Available Databases',
       child: SizedBox(
@@ -153,13 +155,18 @@ class _DatabasePicker extends ConsumerWidget {
                   value: name,
                   child: Row(
                     children: [
-                      Icon(Icons.storage,
-                          size: 15, color: Theme.of(context).colorScheme.tertiary),
+                      Icon(
+                        Icons.storage,
+                        size: 15,
+                        color: Theme.of(context).colorScheme.tertiary,
+                      ),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: Text(name,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTheme.mono(context, size: 12.5)),
+                        child: Text(
+                          name,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.mono(context, size: 12.5),
+                        ),
                       ),
                     ],
                   ),

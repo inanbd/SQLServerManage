@@ -25,8 +25,9 @@ void main() {
     expect(factory.opened, isEmpty);
   });
 
-  testWidgets('shows server errors inline and keeps the dialog open',
-      (tester) async {
+  testWidgets('shows server errors inline and keeps the dialog open', (
+    tester,
+  ) async {
     final factory = FakeSessionFactory(
       failure: SqlServerException([
         const SqlMessage(
@@ -42,7 +43,10 @@ void main() {
     await tester.tap(find.byKey(const Key('toolbar.connect')));
     await settle(tester);
 
-    await tester.enterText(find.byKey(const Key('connect.server')), 'localhost,1433');
+    await tester.enterText(
+      find.byKey(const Key('connect.server')),
+      'localhost,1433',
+    );
     await tester.enterText(find.byKey(const Key('connect.login')), 'sa');
     await tester.enterText(find.byKey(const Key('connect.password')), 'wrong');
     await tester.tap(find.byKey(const Key('connect.submit')));
@@ -62,7 +66,10 @@ void main() {
     await tester.tap(find.byKey(const Key('toolbar.connect')));
     await settle(tester);
 
-    await tester.enterText(find.byKey(const Key('connect.server')), 'db.example.com,1433');
+    await tester.enterText(
+      find.byKey(const Key('connect.server')),
+      'db.example.com,1433',
+    );
     await tester.enterText(find.byKey(const Key('connect.login')), 'sa');
     await tester.enterText(find.byKey(const Key('connect.password')), 's3cret');
     await tester.tap(find.byKey(const Key('connect.trust')));
@@ -72,11 +79,17 @@ void main() {
     expect(find.text('Connect to Server'), findsNothing);
     final servers = container.read(workspaceProvider).servers;
     expect(servers, hasLength(1));
-    expect(find.text('db.example.com,1433 (SQL Server 16.0.4135 - sa)'), findsOneWidget);
+    expect(
+      find.text('db.example.com,1433 (SQL Server 16.0.4135 - sa)'),
+      findsOneWidget,
+    );
 
     final options = factory.opened.single;
     expect(options.trustServerCertificate, isTrue);
-    expect((options.authentication as SqlPasswordAuthentication).password, 's3cret');
+    expect(
+      (options.authentication as SqlPasswordAuthentication).password,
+      's3cret',
+    );
 
     final saved = await recent.load();
     expect(saved.single.server, 'db.example.com,1433');

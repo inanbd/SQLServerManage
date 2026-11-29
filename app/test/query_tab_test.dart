@@ -6,8 +6,9 @@ import 'support/fake_session.dart';
 import 'support/test_app.dart';
 
 void main() {
-  testWidgets('executing a query renders the grid and the Messages tab',
-      (tester) async {
+  testWidgets('executing a query renders the grid and the Messages tab', (
+    tester,
+  ) async {
     final factory = FakeSessionFactory();
     final container = await pumpApp(tester, factory: factory);
     final server = await connectDirectly(container, factory);
@@ -34,8 +35,9 @@ void main() {
     expect(find.textContaining('Completion time: '), findsOneWidget);
   });
 
-  testWidgets('errors are mapped to editor lines across GO batches',
-      (tester) async {
+  testWidgets('errors are mapped to editor lines across GO batches', (
+    tester,
+  ) async {
     final factory = FakeSessionFactory();
     final container = await pumpApp(tester, factory: factory);
     final server = await connectDirectly(container, factory);
@@ -44,7 +46,8 @@ void main() {
 
     // The second batch starts on editor line 3; the server reports line 3
     // of the batch, which is editor line 5.
-    tab.editor.text = 'PRINT 1\nGO\n\n-- second batch\nSELECT * FROM missing_table;';
+    tab.editor.text =
+        'PRINT 1\nGO\n\n-- second batch\nSELECT * FROM missing_table;';
     await tester.tap(find.byKey(const Key('toolbar.execute')));
     await settle(tester);
 
@@ -53,15 +56,23 @@ void main() {
       find.textContaining('Msg 208, Level 16, State 1, Line 5'),
       findsOneWidget,
     );
-    expect(find.textContaining("Invalid object name 'missing_table'."), findsOneWidget);
+    expect(
+      find.textContaining("Invalid object name 'missing_table'."),
+      findsOneWidget,
+    );
     expect(find.text('Query completed with errors.'), findsOneWidget);
     // Two batches were sent separately.
     final session = factory.sessions.last;
     expect(session.executed.where((s) => s.contains('PRINT')), hasLength(1));
-    expect(session.executed.where((s) => s.contains('missing_table')), hasLength(1));
+    expect(
+      session.executed.where((s) => s.contains('missing_table')),
+      hasLength(1),
+    );
   });
 
-  testWidgets('USE updates the tab database and the status bar', (tester) async {
+  testWidgets('USE updates the tab database and the status bar', (
+    tester,
+  ) async {
     final factory = FakeSessionFactory();
     final container = await pumpApp(tester, factory: factory);
     final server = await connectDirectly(container, factory);
@@ -75,7 +86,9 @@ void main() {
     expect(tab.database, 'SalesDb');
     expect(
       find.descendant(
-          of: find.byKey(const Key('status.database')), matching: find.text('SalesDb')),
+        of: find.byKey(const Key('status.database')),
+        matching: find.text('SalesDb'),
+      ),
       findsOneWidget,
     );
     expect(tab.messages.first.text, 'Commands completed successfully.');

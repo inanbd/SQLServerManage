@@ -21,59 +21,97 @@ class ExplorerLoader {
       case ExplorerNodeKind.server:
         return [
           ExplorerNode(
-              id: '$id/databases',
-              kind: ExplorerNodeKind.databasesFolder,
-              label: 'Databases'),
+            id: '$id/databases',
+            kind: ExplorerNodeKind.databasesFolder,
+            label: 'Databases',
+          ),
           ExplorerNode(
-              id: '$id/security',
-              kind: ExplorerNodeKind.securityFolder,
-              label: 'Security'),
+            id: '$id/security',
+            kind: ExplorerNodeKind.securityFolder,
+            label: 'Security',
+          ),
         ];
 
       case ExplorerNodeKind.databasesFolder:
         final rows = await _rows(
-            'SELECT name, state_desc FROM sys.databases ORDER BY name;');
+          'SELECT name, state_desc FROM sys.databases ORDER BY name;',
+        );
         return [
           ExplorerNode(
-              id: '$id/system',
-              kind: ExplorerNodeKind.systemDatabasesFolder,
-              label: 'System Databases'),
+            id: '$id/system',
+            kind: ExplorerNodeKind.systemDatabasesFolder,
+            label: 'System Databases',
+          ),
           for (final r in rows)
             if (!systemDatabases.contains(r['name']))
-              _databaseNode(id, r['name'] as String, r['state_desc'] as String?),
+              _databaseNode(
+                id,
+                r['name'] as String,
+                r['state_desc'] as String?,
+              ),
         ];
 
       case ExplorerNodeKind.systemDatabasesFolder:
         final rows = await _rows(
-            'SELECT name, state_desc FROM sys.databases ORDER BY name;');
+          'SELECT name, state_desc FROM sys.databases ORDER BY name;',
+        );
         return [
           for (final r in rows)
             if (systemDatabases.contains(r['name']))
-              _databaseNode(id, r['name'] as String, r['state_desc'] as String?),
+              _databaseNode(
+                id,
+                r['name'] as String,
+                r['state_desc'] as String?,
+              ),
         ];
 
       case ExplorerNodeKind.database:
         return [
           _folder(id, 'tables', ExplorerNodeKind.tablesFolder, 'Tables', db),
           _folder(id, 'views', ExplorerNodeKind.viewsFolder, 'Views', db),
-          _folder(id, 'programmability', ExplorerNodeKind.programmabilityFolder,
-              'Programmability', db),
+          _folder(
+            id,
+            'programmability',
+            ExplorerNodeKind.programmabilityFolder,
+            'Programmability',
+            db,
+          ),
         ];
 
       case ExplorerNodeKind.programmabilityFolder:
         return [
-          _folder(id, 'procs', ExplorerNodeKind.proceduresFolder,
-              'Stored Procedures', db),
-          _folder(id, 'functions', ExplorerNodeKind.functionsFolder,
-              'Functions', db),
+          _folder(
+            id,
+            'procs',
+            ExplorerNodeKind.proceduresFolder,
+            'Stored Procedures',
+            db,
+          ),
+          _folder(
+            id,
+            'functions',
+            ExplorerNodeKind.functionsFolder,
+            'Functions',
+            db,
+          ),
         ];
 
       case ExplorerNodeKind.functionsFolder:
         return [
-          _folder(id, 'tvf', ExplorerNodeKind.tableValuedFunctionsFolder,
-              'Table-valued Functions', db),
-          _folder(id, 'scalar', ExplorerNodeKind.scalarFunctionsFolder,
-              'Scalar-valued Functions', db),
+          _folder(
+            id,
+            'tvf',
+            ExplorerNodeKind.tableValuedFunctionsFolder,
+            'Table-valued Functions',
+            db,
+          ),
+          _folder(
+            id,
+            'scalar',
+            ExplorerNodeKind.scalarFunctionsFolder,
+            'Scalar-valued Functions',
+            db,
+          ),
         ];
 
       case ExplorerNodeKind.tablesFolder:
@@ -83,11 +121,19 @@ class ExplorerLoader {
       case ExplorerNodeKind.proceduresFolder:
         return _schemaObjects(node, 'procedures', ExplorerNodeKind.procedure);
       case ExplorerNodeKind.tableValuedFunctionsFolder:
-        return _schemaObjects(node, 'objects', ExplorerNodeKind.function,
-            typeFilter: "type IN ('IF','TF','FT')");
+        return _schemaObjects(
+          node,
+          'objects',
+          ExplorerNodeKind.function,
+          typeFilter: "type IN ('IF','TF','FT')",
+        );
       case ExplorerNodeKind.scalarFunctionsFolder:
-        return _schemaObjects(node, 'objects', ExplorerNodeKind.function,
-            typeFilter: "type IN ('FN','FS')");
+        return _schemaObjects(
+          node,
+          'objects',
+          ExplorerNodeKind.function,
+          typeFilter: "type IN ('FN','FS')",
+        );
 
       case ExplorerNodeKind.table:
       case ExplorerNodeKind.view:
@@ -108,9 +154,10 @@ class ExplorerLoader {
       case ExplorerNodeKind.securityFolder:
         return [
           ExplorerNode(
-              id: '$id/logins',
-              kind: ExplorerNodeKind.loginsFolder,
-              label: 'Logins'),
+            id: '$id/logins',
+            kind: ExplorerNodeKind.loginsFolder,
+            label: 'Logins',
+          ),
         ];
 
       case ExplorerNodeKind.loginsFolder:
@@ -152,13 +199,25 @@ ORDER BY name;''');
     );
   }
 
-  ExplorerNode _folder(String parentId, String key, ExplorerNodeKind kind,
-          String label, String? db) =>
-      ExplorerNode(id: '$parentId/$key', kind: kind, label: label, database: db);
+  ExplorerNode _folder(
+    String parentId,
+    String key,
+    ExplorerNodeKind kind,
+    String label,
+    String? db,
+  ) => ExplorerNode(
+    id: '$parentId/$key',
+    kind: kind,
+    label: label,
+    database: db,
+  );
 
   Future<List<ExplorerNode>> _schemaObjects(
-      ExplorerNode folder, String catalogView, ExplorerNodeKind kind,
-      {String? typeFilter}) async {
+    ExplorerNode folder,
+    String catalogView,
+    ExplorerNodeKind kind, {
+    String? typeFilter,
+  }) async {
     final db = quoteIdentifier(folder.database!);
     final where = [
       'o.is_ms_shipped = 0',
@@ -187,8 +246,9 @@ ORDER BY s.name, o.name;''');
   Future<List<ExplorerNode>> _columns(ExplorerNode folder) async {
     final db = quoteIdentifier(folder.database!);
     final objectName = quoteString(
-        '${quoteIdentifier(folder.database!)}.${quoteIdentifier(folder.schema!)}'
-        '.${quoteIdentifier(folder.name!)}');
+      '${quoteIdentifier(folder.database!)}.${quoteIdentifier(folder.schema!)}'
+      '.${quoteIdentifier(folder.name!)}',
+    );
     final rows = await _rows('''
 SELECT c.name, ty.name AS type_name, c.max_length, c.precision, c.scale,
        c.is_nullable, c.is_computed,
@@ -266,7 +326,12 @@ String columnLabel({
 
 /// Formats a `sys.types` name with its length/precision as SQL declares it:
 /// `nvarchar(50)`, `varchar(max)`, `decimal(18,2)`, `datetime2(7)`.
-String formatColumnType(String typeName, int maxLength, int precision, int scale) {
+String formatColumnType(
+  String typeName,
+  int maxLength,
+  int precision,
+  int scale,
+) {
   switch (typeName.toLowerCase()) {
     case 'varchar' || 'char' || 'varbinary' || 'binary':
       return '$typeName(${maxLength == -1 ? 'max' : maxLength})';

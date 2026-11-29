@@ -14,7 +14,10 @@ void main() {
     await connectDirectly(container, factory);
     await settle(tester);
 
-    expect(find.text('localhost,1433 (SQL Server 16.0.4135 - sa)'), findsOneWidget);
+    expect(
+      find.text('localhost,1433 (SQL Server 16.0.4135 - sa)'),
+      findsOneWidget,
+    );
     expect(find.text('Databases'), findsOneWidget);
     expect(find.text('Security'), findsOneWidget);
 
@@ -22,7 +25,11 @@ void main() {
     await settle(tester);
     expect(find.text('System Databases'), findsOneWidget);
     expect(find.text('SalesDb'), findsOneWidget);
-    expect(find.text('master'), findsNothing, reason: 'system DBs are in a folder');
+    expect(
+      find.text('master'),
+      findsNothing,
+      reason: 'system DBs are in a folder',
+    );
 
     await tester.tap(find.text('SalesDb'));
     await settle(tester);

@@ -83,8 +83,14 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
   Future<void> disconnect(String serverId) async {
     final server = state.serverById(serverId);
     if (server == null) return;
-    _set(state.copyWith(
-        servers: [for (final s in state.servers) if (s.id != serverId) s]));
+    _set(
+      state.copyWith(
+        servers: [
+          for (final s in state.servers)
+            if (s.id != serverId) s,
+        ],
+      ),
+    );
     await server.dispose();
   }
 
@@ -130,21 +136,30 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
           ? null
           : remaining[index.clamp(0, remaining.length - 1)].id;
     }
-    _set(WorkspaceState(
-        servers: state.servers, tabs: remaining, activeTabId: nextActive));
+    _set(
+      WorkspaceState(
+        servers: state.servers,
+        tabs: remaining,
+        activeTabId: nextActive,
+      ),
+    );
     tab.dispose();
   }
 }
 
-final workspaceProvider =
-    NotifierProvider<WorkspaceNotifier, WorkspaceState>(WorkspaceNotifier.new);
+final workspaceProvider = NotifierProvider<WorkspaceNotifier, WorkspaceState>(
+  WorkspaceNotifier.new,
+);
 
 /// Database names on a server, for the toolbar's database dropdown.
-final databaseNamesProvider =
-    FutureProvider.family<List<String>, String>((ref, serverId) async {
+final databaseNamesProvider = FutureProvider.family<List<String>, String>((
+  ref,
+  serverId,
+) async {
   final server = ref.read(workspaceProvider).serverById(serverId);
   if (server == null) return const [];
-  final result = await server.explorerSession
-      .query('SELECT name FROM sys.databases ORDER BY name;');
+  final result = await server.explorerSession.query(
+    'SELECT name FROM sys.databases ORDER BY name;',
+  );
   return [for (final row in result.first.rows) row[0] as String];
 });

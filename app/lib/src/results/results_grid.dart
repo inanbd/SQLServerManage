@@ -23,7 +23,12 @@ class ResultsGrid extends StatefulWidget {
 /// A rectangular selection in data coordinates (inclusive).
 @immutable
 class GridSelection {
-  const GridSelection(this.anchorRow, this.anchorCol, this.focusRow, this.focusCol);
+  const GridSelection(
+    this.anchorRow,
+    this.anchorCol,
+    this.focusRow,
+    this.focusCol,
+  );
 
   final int anchorRow;
   final int anchorCol;
@@ -78,7 +83,9 @@ class ResultsGridState extends State<ResultsGrid> {
     double width(String text, TextStyle style) {
       // Long values are clipped anyway; don't measure past ~60 chars.
       painter.text = TextSpan(
-          text: text.length > 60 ? text.substring(0, 60) : text, style: style);
+        text: text.length > 60 ? text.substring(0, 60) : text,
+        style: style,
+      );
       painter.layout();
       return painter.width;
     }
@@ -94,7 +101,8 @@ class ResultsGridState extends State<ResultsGrid> {
           return (w + 18).clamp(48.0, 420.0);
         }(),
     ];
-    _rowNumberWidth = width('${math.max(widget.data.totalRows, 999)}', cellStyle) + 18;
+    _rowNumberWidth =
+        width('${math.max(widget.data.totalRows, 999)}', cellStyle) + 18;
     painter.dispose();
   }
 
@@ -116,7 +124,9 @@ class ResultsGridState extends State<ResultsGrid> {
 
   void selectAll() {
     if (_rowCount == 0 || _colCount == 0) return;
-    setState(() => selection = GridSelection(0, 0, _rowCount - 1, _colCount - 1));
+    setState(
+      () => selection = GridSelection(0, 0, _rowCount - 1, _colCount - 1),
+    );
   }
 
   /// Tab-separated text of the selection (or nothing).
@@ -125,16 +135,20 @@ class ResultsGridState extends State<ResultsGrid> {
     if (sel == null || _rowCount == 0) return '';
     final buffer = StringBuffer();
     if (withHeaders) {
-      buffer.writeln([
-        for (var c = sel.left; c <= sel.right; c++) widget.data.columns[c].name,
-      ].join('\t'));
+      buffer.writeln(
+        [
+          for (var c = sel.left; c <= sel.right; c++)
+            widget.data.columns[c].name,
+        ].join('\t'),
+      );
     }
     final bottom = math.min(sel.bottom, _rowCount - 1);
     for (var r = sel.top; r <= bottom; r++) {
       final row = widget.data.rows[r];
-      buffer.write([
-        for (var c = sel.left; c <= sel.right; c++) ValueFormat.copy(row[c]),
-      ].join('\t'));
+      buffer.write(
+        [for (var c = sel.left; c <= sel.right; c++) ValueFormat.copy(row[c])]
+            .join('\t'),
+      );
       if (r < bottom) buffer.write('\n');
     }
     return buffer.toString();
@@ -175,8 +189,11 @@ class ResultsGridState extends State<ResultsGrid> {
     } else {
       return KeyEventResult.ignored;
     }
-    _select(row.clamp(0, _rowCount - 1), col.clamp(0, _colCount - 1),
-        extend: keys.isShiftPressed);
+    _select(
+      row.clamp(0, _rowCount - 1),
+      col.clamp(0, _colCount - 1),
+      extend: keys.isShiftPressed,
+    );
     return KeyEventResult.handled;
   }
 
@@ -185,11 +202,16 @@ class ResultsGridState extends State<ResultsGrid> {
     final choice = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
-          position & const Size(1, 1), Offset.zero & overlay.size),
+        position & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
       items: const [
         PopupMenuItem(value: 'copy', height: 32, child: Text('Copy')),
         PopupMenuItem(
-            value: 'copyHeaders', height: 32, child: Text('Copy with Headers')),
+          value: 'copyHeaders',
+          height: 32,
+          child: Text('Copy with Headers'),
+        ),
         PopupMenuItem(value: 'all', height: 32, child: Text('Select All')),
       ],
     );
@@ -209,19 +231,24 @@ class ResultsGridState extends State<ResultsGrid> {
     final mono = AppTheme.mono(context, size: 12.5);
     final headerStyle = mono.copyWith(fontWeight: FontWeight.w600);
     _measure(mono, headerStyle);
-    final nullStyle =
-        mono.copyWith(fontStyle: FontStyle.italic, color: scheme.nullCell);
+    final nullStyle = mono.copyWith(
+      fontStyle: FontStyle.italic,
+      color: scheme.nullCell,
+    );
     final rowNumberStyle = mono.copyWith(color: scheme.onSurfaceVariant);
     final border = BorderSide(color: scheme.gridLine);
     final sel = selection;
 
-    Widget cell(Widget child, {Color? color, Alignment align = Alignment.centerLeft}) =>
-        Container(
-          color: color,
-          alignment: align,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: child,
-        );
+    Widget cell(
+      Widget child, {
+      Color? color,
+      Alignment align = Alignment.centerLeft,
+    }) => Container(
+      color: color,
+      alignment: align,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: child,
+    );
 
     final grid = TableView.builder(
       verticalDetails: ScrollableDetails.vertical(controller: _vertical),
@@ -233,12 +260,17 @@ class ResultsGridState extends State<ResultsGrid> {
       columnCount: _colCount + 1,
       columnBuilder: (index) => TableSpan(
         extent: FixedTableSpanExtent(
-            index == 0 ? _rowNumberWidth : _columnWidths[index - 1]),
-        foregroundDecoration: TableSpanDecoration(border: TableSpanBorder(trailing: border)),
+          index == 0 ? _rowNumberWidth : _columnWidths[index - 1],
+        ),
+        foregroundDecoration: TableSpanDecoration(
+          border: TableSpanBorder(trailing: border),
+        ),
       ),
       rowBuilder: (index) => TableSpan(
         extent: const FixedTableSpanExtent(_rowHeight),
-        foregroundDecoration: TableSpanDecoration(border: TableSpanBorder(trailing: border)),
+        foregroundDecoration: TableSpanDecoration(
+          border: TableSpanBorder(trailing: border),
+        ),
       ),
       cellBuilder: (context, vicinity) {
         final r = vicinity.row - 1;
@@ -257,12 +289,17 @@ class ResultsGridState extends State<ResultsGrid> {
             child: GestureDetector(
               onTap: () {
                 if (_rowCount == 0) return;
-                setState(() => selection = GridSelection(0, c, _rowCount - 1, c));
+                setState(
+                  () => selection = GridSelection(0, c, _rowCount - 1, c),
+                );
                 _focusNode.requestFocus();
               },
               child: cell(
-                Text(_headerText(c),
-                    style: headerStyle, overflow: TextOverflow.ellipsis),
+                Text(
+                  _headerText(c),
+                  style: headerStyle,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 color: scheme.gridHeader,
               ),
             ),
@@ -273,7 +310,9 @@ class ResultsGridState extends State<ResultsGrid> {
           return TableViewCell(
             child: GestureDetector(
               onTap: () {
-                setState(() => selection = GridSelection(r, 0, r, _colCount - 1));
+                setState(
+                  () => selection = GridSelection(r, 0, r, _colCount - 1),
+                );
                 _focusNode.requestFocus();
               },
               child: cell(
@@ -321,10 +360,7 @@ class ResultsGridState extends State<ResultsGrid> {
           Expanded(
             child: Scrollbar(
               controller: _vertical,
-              child: Scrollbar(
-                controller: _horizontal,
-                child: grid,
-              ),
+              child: Scrollbar(controller: _horizontal, child: grid),
             ),
           ),
           if (widget.data.truncated)
@@ -334,7 +370,10 @@ class ResultsGridState extends State<ResultsGrid> {
               child: Text(
                 'Showing the first ${widget.data.rows.length} of '
                 '${widget.data.totalRows} rows.',
-                style: TextStyle(color: scheme.onTertiaryContainer, fontSize: 12),
+                style: TextStyle(
+                  color: scheme.onTertiaryContainer,
+                  fontSize: 12,
+                ),
               ),
             ),
         ],

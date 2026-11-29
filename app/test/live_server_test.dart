@@ -33,8 +33,9 @@ void main() {
       server: server,
       userName: env['MSSQL_TEST_USER'] ?? 'sa',
       encrypt: EncryptMode.values.firstWhere(
-          (m) => m.name == env['MSSQL_TEST_ENCRYPT'],
-          orElse: () => EncryptMode.mandatory),
+        (m) => m.name == env['MSSQL_TEST_ENCRYPT'],
+        orElse: () => EncryptMode.mandatory,
+      ),
       trustServerCertificate: true,
     );
     options = profile.toOptions(password: env['MSSQL_TEST_PASSWORD'] ?? '');
@@ -56,7 +57,9 @@ CREATE DATABASE [$db];''');
       'CREATE TABLE [$db].dbo.Orders(Id int NOT NULL PRIMARY KEY, '
           'CustomerId int NOT NULL REFERENCES dbo.Customers(Id))',
     ]) {
-      await session.query('USE [$db]; EXEC(N\'${sql.replaceAll("'", "''")}\');');
+      await session.query(
+        'USE [$db]; EXEC(N\'${sql.replaceAll("'", "''")}\');',
+      );
     }
     await session.query('''
 USE [$db];
@@ -69,32 +72,38 @@ USE master;''');
   tearDownAll(() async {
     if (server == null) return;
     await session.query(
-        'ALTER DATABASE [$db] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; '
-        'DROP DATABASE [$db];');
+      'ALTER DATABASE [$db] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; '
+      'DROP DATABASE [$db];',
+    );
     await session.close();
   });
 
   Future<List<ExplorerNode>> children(ExplorerNode node) =>
       ExplorerLoader(session).loadChildren(node);
 
-  ExplorerNode find(List<ExplorerNode> nodes, String label) =>
-      nodes.firstWhere((n) => n.label == label,
-          orElse: () => throw StateError(
-              '$label not in ${nodes.map((n) => n.label).toList()}'));
+  ExplorerNode find(List<ExplorerNode> nodes, String label) => nodes.firstWhere(
+    (n) => n.label == label,
+    orElse: () =>
+        throw StateError('$label not in ${nodes.map((n) => n.label).toList()}'),
+  );
 
   test('walks the tree', () async {
-    final root = ExplorerNode(id: 's', kind: ExplorerNodeKind.server, label: '');
+    final root = ExplorerNode(
+      id: 's',
+      kind: ExplorerNodeKind.server,
+      label: '',
+    );
     final top = await children(root);
     final dbs = await children(find(top, 'Databases'));
     expect(dbs.first.label, 'System Databases');
-    expect(
-        (await children(dbs.first)).map((n) => n.label), contains('master'));
+    expect((await children(dbs.first)).map((n) => n.label), contains('master'));
     final database = find(dbs, db);
     final folders = await children(database);
     final tables = await children(find(folders, 'Tables'));
     expect(tables.map((n) => n.label), ['dbo.Customers', 'dbo.Orders']);
-    final columns =
-        await children((await children(find(tables, 'dbo.Customers'))).single);
+    final columns = await children(
+      (await children(find(tables, 'dbo.Customers'))).single,
+    );
     expect(columns.map((n) => n.label), [
       'Id (PK, int, not null)',
       'Name (nvarchar(100), null)',
@@ -102,18 +111,25 @@ USE master;''');
       'Balance (decimal(18,2), null)',
       'Upper (Computed, nvarchar(100), null)',
     ]);
-    final orderColumns =
-        await children((await children(find(tables, 'dbo.Orders'))).single);
+    final orderColumns = await children(
+      (await children(find(tables, 'dbo.Orders'))).single,
+    );
     expect(orderColumns.last.label, 'CustomerId (FK, int, not null)');
 
-    expect((await children(find(folders, 'Views'))).single.label,
-        'dbo.ActiveCustomers');
+    expect(
+      (await children(find(folders, 'Views'))).single.label,
+      'dbo.ActiveCustomers',
+    );
     final prog = await children(find(folders, 'Programmability'));
-    expect((await children(find(prog, 'Stored Procedures'))).single.label,
-        'dbo.GetCustomer');
+    expect(
+      (await children(find(prog, 'Stored Procedures'))).single.label,
+      'dbo.GetCustomer',
+    );
     final functions = await children(find(prog, 'Functions'));
-    expect((await children(find(functions, 'Scalar-valued Functions'))).single.label,
-        'dbo.Twice');
+    expect(
+      (await children(find(functions, 'Scalar-valued Functions'))).single.label,
+      'dbo.Twice',
+    );
 
     final security = await children(find(top, 'Security'));
     final logins = await children(security.single);
@@ -122,24 +138,44 @@ USE master;''');
 
   test('scripts objects', () async {
     ExplorerNode node(ExplorerNodeKind kind, String name) => ExplorerNode(
-        id: name, kind: kind, label: name, database: db, schema: 'dbo', name: name);
+      id: name,
+      kind: kind,
+      label: name,
+      database: db,
+      schema: 'dbo',
+      name: name,
+    );
     final scripter = Scripter(session);
 
-    final select = await scripter.selectTopRows(node(ExplorerNodeKind.table, 'Customers'));
+    final select = await scripter.selectTopRows(
+      node(ExplorerNodeKind.table, 'Customers'),
+    );
     expect(select, contains('SELECT TOP (1000) [Id]'));
     final run = await session.query(select);
-    expect(run.first.columns.map((c) => c.name),
-        ['Id', 'Name', 'Email', 'Balance', 'Upper']);
+    expect(run.first.columns.map((c) => c.name), [
+      'Id',
+      'Name',
+      'Email',
+      'Balance',
+      'Upper',
+    ]);
 
-    final table = await scripter.createTable(node(ExplorerNodeKind.table, 'Customers'));
+    final table = await scripter.createTable(
+      node(ExplorerNodeKind.table, 'Customers'),
+    );
     expect(table, contains('[Id] [int] IDENTITY(1,1) NOT NULL'));
     expect(table, contains('[Name] [nvarchar](100) NULL'));
     expect(table, contains('[Upper] AS (upper([Name]))'));
     expect(table, contains('CONSTRAINT [PK_Customers] PRIMARY KEY CLUSTERED'));
-    expect(table, contains('CONSTRAINT [UQ_Customers_Email] UNIQUE NONCLUSTERED'));
+    expect(
+      table,
+      contains('CONSTRAINT [UQ_Customers_Email] UNIQUE NONCLUSTERED'),
+    );
     expect(table, contains('ADD CONSTRAINT [DF_Customers_Email] DEFAULT'));
 
-    final proc = await scripter.createModule(node(ExplorerNodeKind.procedure, 'GetCustomer'));
+    final proc = await scripter.createModule(
+      node(ExplorerNodeKind.procedure, 'GetCustomer'),
+    );
     expect(proc, contains('CREATE PROCEDURE dbo.GetCustomer'));
   }, skip: skip);
 
@@ -148,7 +184,11 @@ USE master;''');
       id: 'q1',
       title: 'SQLQuery1.sql',
       server: ConnectedServer(
-          id: 's1', profile: profile, options: options, explorerSession: session),
+        id: 's1',
+        profile: profile,
+        options: options,
+        explorerSession: session,
+      ),
       sessionFactory: const TdsSessionFactory(),
       database: db,
     );

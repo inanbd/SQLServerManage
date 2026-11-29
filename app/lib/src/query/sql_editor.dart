@@ -46,19 +46,22 @@ class SqlEditor extends StatelessWidget {
           theme: dark ? vs2015Theme : vsTheme,
         ),
       ),
-      indicatorBuilder: (context, editingController, chunkController, notifier) {
-        return Row(
-          children: [
-            DefaultCodeLineNumber(
-              controller: editingController,
-              notifier: notifier,
-              textStyle: lineNumberStyle,
-              focusedTextStyle: lineNumberStyle.copyWith(color: scheme.onSurface),
-            ),
-            const SizedBox(width: 6),
-          ],
-        );
-      },
+      indicatorBuilder:
+          (context, editingController, chunkController, notifier) {
+            return Row(
+              children: [
+                DefaultCodeLineNumber(
+                  controller: editingController,
+                  notifier: notifier,
+                  textStyle: lineNumberStyle,
+                  focusedTextStyle: lineNumberStyle.copyWith(
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+            );
+          },
       leadingDivider: Container(width: 1, color: scheme.outlineVariant),
     );
   }
@@ -74,7 +77,9 @@ class _SqlEditorShortcuts extends CodeShortcutsActivatorsBuilder {
   @override
   List<ShortcutActivator>? build(CodeShortcutType type) {
     final activators = _default.build(type);
-    if (type != CodeShortcutType.newLine || activators == null) return activators;
+    if (type != CodeShortcutType.newLine || activators == null) {
+      return activators;
+    }
     return [
       for (final a in activators)
         if (!(a is SingleActivator &&

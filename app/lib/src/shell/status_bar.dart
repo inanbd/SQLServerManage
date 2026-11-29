@@ -14,7 +14,9 @@ class StatusBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(workspaceProvider.select((s) => s.activeTab));
     if (active == null) {
-      return const _Bar(children: [_Item(icon: Icons.check_circle_outline, text: 'Ready')]);
+      return const _Bar(
+        children: [_Item(icon: Icons.check_circle_outline, text: 'Ready')],
+      );
     }
     return ListenableBuilder(
       listenable: active,
@@ -32,17 +34,25 @@ class _TabStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final server = tab.server;
     final (icon, text) = switch (tab.status) {
-      ExecutionStatus.idle when !tab.isConnected =>
-        (Icons.link_off, tab.connectionError == null ? 'Disconnected.' : 'Not connected.'),
+      ExecutionStatus.idle when !tab.isConnected => (
+        Icons.link_off,
+        tab.connectionError == null ? 'Disconnected.' : 'Not connected.',
+      ),
       ExecutionStatus.idle => (Icons.check_circle_outline, 'Connected.'),
-      ExecutionStatus.failed when tab.connectionError != null =>
-        (Icons.error_outline, 'Connection failed.'),
-      final s => (switch (s) {
-          ExecutionStatus.connecting || ExecutionStatus.executing => Icons.hourglass_top,
+      ExecutionStatus.failed when tab.connectionError != null => (
+        Icons.error_outline,
+        'Connection failed.',
+      ),
+      final s => (
+        switch (s) {
+          ExecutionStatus.connecting ||
+          ExecutionStatus.executing => Icons.hourglass_top,
           ExecutionStatus.succeeded => Icons.check_circle_outline,
           ExecutionStatus.cancelled => Icons.cancel_outlined,
           _ => Icons.error_outline,
-        }, s.label),
+        },
+        s.label,
+      ),
     };
     return _Bar(
       children: [
@@ -56,10 +66,11 @@ class _TabStatus extends StatelessWidget {
         ),
         _Item(icon: Icons.person_outline, text: server.loginName, flex: 2),
         _Item(
-            key: const Key('status.database'),
-            icon: Icons.storage,
-            text: tab.database,
-            flex: 2),
+          key: const Key('status.database'),
+          icon: Icons.storage,
+          text: tab.database,
+          flex: 2,
+        ),
         _Item(icon: Icons.timer_outlined, text: formatElapsed(tab.elapsed)),
         _Item(
           key: const Key('status.rows'),
@@ -99,7 +110,12 @@ class _Bar extends StatelessWidget {
 }
 
 class _Item extends StatelessWidget {
-  const _Item({super.key, required this.icon, required this.text, this.flex = 1});
+  const _Item({
+    super.key,
+    required this.icon,
+    required this.text,
+    this.flex = 1,
+  });
 
   final IconData icon;
   final String text;

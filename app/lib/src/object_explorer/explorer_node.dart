@@ -26,32 +26,31 @@ enum ExplorerNodeKind {
   message;
 
   bool get isFolder => switch (this) {
-        databasesFolder ||
-        systemDatabasesFolder ||
-        tablesFolder ||
-        viewsFolder ||
-        programmabilityFolder ||
-        proceduresFolder ||
-        functionsFolder ||
-        tableValuedFunctionsFolder ||
-        scalarFunctionsFolder ||
-        columnsFolder ||
-        securityFolder ||
-        loginsFolder =>
-          true,
-        _ => false,
-      };
+    databasesFolder ||
+    systemDatabasesFolder ||
+    tablesFolder ||
+    viewsFolder ||
+    programmabilityFolder ||
+    proceduresFolder ||
+    functionsFolder ||
+    tableValuedFunctionsFolder ||
+    scalarFunctionsFolder ||
+    columnsFolder ||
+    securityFolder ||
+    loginsFolder => true,
+    _ => false,
+  };
 
   bool get isExpandable => switch (this) {
-        column || login || procedure || function || message => false,
-        _ => true,
-      };
+    column || login || procedure || function || message => false,
+    _ => true,
+  };
 
   /// Objects that live in a schema and can be scripted.
   bool get isSchemaObject => switch (this) {
-        table || view || procedure || function => true,
-        _ => false,
-      };
+    table || view || procedure || function => true,
+    _ => false,
+  };
 }
 
 /// One node of the Object Explorer tree. Children load lazily on first
@@ -91,5 +90,6 @@ class ExplorerNode {
   bool loading = false;
 
   /// `[schema].[name]`-style display name for schema objects.
-  String get qualifiedName => schema == null ? (name ?? label) : '$schema.$name';
+  String get qualifiedName =>
+      schema == null ? (name ?? label) : '$schema.$name';
 }

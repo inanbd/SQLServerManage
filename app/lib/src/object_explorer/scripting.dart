@@ -114,22 +114,34 @@ ORDER BY i.index_id, ic.key_ordinal;''');
       final name = quoteIdentifier(c['name'] as String);
       final computed = c['computed_definition'] as String?;
       if (computed != null) {
-        lines.add('\t$name AS $computed${isTrue(c['is_persisted']) ? ' PERSISTED' : ''}');
+        lines.add(
+          '\t$name AS $computed${isTrue(c['is_persisted']) ? ' PERSISTED' : ''}',
+        );
         continue;
       }
       final typeName = c['type_name'] as String;
       final type = isTrue(c['is_user_defined'])
           ? '${quoteIdentifier(c['type_schema'] as String)}.${quoteIdentifier(typeName)}'
-          : _bracketType(formatColumnType(typeName, asInt(c['max_length']),
-              asInt(c['precision']), asInt(c['scale'])));
+          : _bracketType(
+              formatColumnType(
+                typeName,
+                asInt(c['max_length']),
+                asInt(c['precision']),
+                asInt(c['scale']),
+              ),
+            );
       final identity = isTrue(c['is_identity'])
           ? ' IDENTITY(${c['seed'] ?? 1},${c['increment'] ?? 1})'
           : '';
-      lines.add('\t$name $type$identity ${isTrue(c['is_nullable']) ? 'NULL' : 'NOT NULL'}');
+      lines.add(
+        '\t$name $type$identity ${isTrue(c['is_nullable']) ? 'NULL' : 'NOT NULL'}',
+      );
       final def = c['default_definition'] as String?;
       if (def != null) {
-        defaults.add('ALTER TABLE ${_twoPartName(node)} ADD CONSTRAINT '
-            '${quoteIdentifier(c['default_name'] as String)} DEFAULT $def FOR $name\nGO');
+        defaults.add(
+          'ALTER TABLE ${_twoPartName(node)} ADD CONSTRAINT '
+          '${quoteIdentifier(c['default_name'] as String)} DEFAULT $def FOR $name\nGO',
+        );
       }
     }
 
@@ -149,7 +161,9 @@ ORDER BY i.index_id, ic.key_ordinal;''');
           '\t${quoteIdentifier(k['column_name'] as String)} '
               '${isTrue(k['is_descending_key']) ? 'DESC' : 'ASC'}',
       ].join(',\n');
-      lines.add(' CONSTRAINT ${quoteIdentifier(entry.key)} $kind $clustered \n(\n$cols\n)');
+      lines.add(
+        ' CONSTRAINT ${quoteIdentifier(entry.key)} $kind $clustered \n(\n$cols\n)',
+      );
     }
 
     return [

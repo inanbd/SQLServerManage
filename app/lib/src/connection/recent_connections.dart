@@ -17,7 +17,8 @@ abstract class RecentConnectionsStore {
   Future<void> forget(ConnectionProfile profile);
 }
 
-class SharedPreferencesRecentConnectionsStore implements RecentConnectionsStore {
+class SharedPreferencesRecentConnectionsStore
+    implements RecentConnectionsStore {
   SharedPreferencesRecentConnectionsStore({this.maxEntries = 10});
 
   static const _key = 'recent_connections_v1';
@@ -60,7 +61,9 @@ class SharedPreferencesRecentConnectionsStore implements RecentConnectionsStore 
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-          _key, jsonEncode([for (final p in profiles) p.toJson()]));
+        _key,
+        jsonEncode([for (final p in profiles) p.toJson()]),
+      );
     } catch (_) {
       // Best effort.
     }
@@ -70,7 +73,7 @@ class SharedPreferencesRecentConnectionsStore implements RecentConnectionsStore 
 /// In-memory store, used by tests.
 class MemoryRecentConnectionsStore implements RecentConnectionsStore {
   MemoryRecentConnectionsStore([List<ConnectionProfile>? initial])
-      : _profiles = [...?initial];
+    : _profiles = [...?initial];
 
   final List<ConnectionProfile> _profiles;
 

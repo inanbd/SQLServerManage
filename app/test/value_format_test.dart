@@ -49,7 +49,10 @@ void main() {
   test('SSMS message helpers', () {
     expect(rowsAffectedText(1), '(1 row affected)');
     expect(rowsAffectedText(0), '(0 rows affected)');
-    expect(formatElapsed(const Duration(hours: 1, minutes: 2, seconds: 3)), '01:02:03');
+    expect(
+      formatElapsed(const Duration(hours: 1, minutes: 2, seconds: 3)),
+      '01:02:03',
+    );
     expect(
       completionTimeText(DateTime(2026, 11, 29, 18, 30, 12, 123, 456)),
       startsWith('Completion time: 2026-11-29T18:30:12.1234560'),
