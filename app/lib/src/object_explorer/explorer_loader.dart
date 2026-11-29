@@ -1,0 +1,282 @@
+import 'package:sqlserver_tds/sqlserver_tds.dart';
+
+import '../data/database_session.dart';
+import 'explorer_node.dart';
+
+/// Loads Object Explorer children with catalog-view queries.
+///
+/// Database-scoped queries use three-part names (`[db].sys.tables`) so the
+/// explorer session never has to switch databases.
+class ExplorerLoader {
+  const ExplorerLoader(this.session);
+
+  final DatabaseSession session;
+
+  static const systemDatabases = {'master', 'model', 'msdb', 'tempdb'};
+
+  Future<List<ExplorerNode>> loadChildren(ExplorerNode node) async {
+    final db = node.database;
+    final id = node.id;
+    switch (node.kind) {
+      case ExplorerNodeKind.server:
+        return [
+          ExplorerNode(
+              id: '$id/databases',
+              kind: ExplorerNodeKind.databasesFolder,
+              label: 'Databases'),
+          ExplorerNode(
+              id: '$id/security',
+              kind: ExplorerNodeKind.securityFolder,
+              label: 'Security'),
+        ];
+
+      case ExplorerNodeKind.databasesFolder:
+        final rows = await _rows(
+            'SELECT name, state_desc FROM sys.databases ORDER BY name;');
+        return [
+          ExplorerNode(
+              id: '$id/system',
+              kind: ExplorerNodeKind.systemDatabasesFolder,
+              label: 'System Databases'),
+          for (final r in rows)
+            if (!systemDatabases.contains(r['name']))
+              _databaseNode(id, r['name'] as String, r['state_desc'] as String?),
+        ];
+
+      case ExplorerNodeKind.systemDatabasesFolder:
+        final rows = await _rows(
+            'SELECT name, state_desc FROM sys.databases ORDER BY name;');
+        return [
+          for (final r in rows)
+            if (systemDatabases.contains(r['name']))
+              _databaseNode(id, r['name'] as String, r['state_desc'] as String?),
+        ];
+
+      case ExplorerNodeKind.database:
+        return [
+          _folder(id, 'tables', ExplorerNodeKind.tablesFolder, 'Tables', db),
+          _folder(id, 'views', ExplorerNodeKind.viewsFolder, 'Views', db),
+          _folder(id, 'programmability', ExplorerNodeKind.programmabilityFolder,
+              'Programmability', db),
+        ];
+
+      case ExplorerNodeKind.programmabilityFolder:
+        return [
+          _folder(id, 'procs', ExplorerNodeKind.proceduresFolder,
+              'Stored Procedures', db),
+          _folder(id, 'functions', ExplorerNodeKind.functionsFolder,
+              'Functions', db),
+        ];
+
+      case ExplorerNodeKind.functionsFolder:
+        return [
+          _folder(id, 'tvf', ExplorerNodeKind.tableValuedFunctionsFolder,
+              'Table-valued Functions', db),
+          _folder(id, 'scalar', ExplorerNodeKind.scalarFunctionsFolder,
+              'Scalar-valued Functions', db),
+        ];
+
+      case ExplorerNodeKind.tablesFolder:
+        return _schemaObjects(node, 'tables', ExplorerNodeKind.table);
+      case ExplorerNodeKind.viewsFolder:
+        return _schemaObjects(node, 'views', ExplorerNodeKind.view);
+      case ExplorerNodeKind.proceduresFolder:
+        return _schemaObjects(node, 'procedures', ExplorerNodeKind.procedure);
+      case ExplorerNodeKind.tableValuedFunctionsFolder:
+        return _schemaObjects(node, 'objects', ExplorerNodeKind.function,
+            typeFilter: "type IN ('IF','TF','FT')");
+      case ExplorerNodeKind.scalarFunctionsFolder:
+        return _schemaObjects(node, 'objects', ExplorerNodeKind.function,
+            typeFilter: "type IN ('FN','FS')");
+
+      case ExplorerNodeKind.table:
+      case ExplorerNodeKind.view:
+        return [
+          ExplorerNode(
+            id: '$id/columns',
+            kind: ExplorerNodeKind.columnsFolder,
+            label: 'Columns',
+            database: db,
+            schema: node.schema,
+            name: node.name,
+          ),
+        ];
+
+      case ExplorerNodeKind.columnsFolder:
+        return _columns(node);
+
+      case ExplorerNodeKind.securityFolder:
+        return [
+          ExplorerNode(
+              id: '$id/logins',
+              kind: ExplorerNodeKind.loginsFolder,
+              label: 'Logins'),
+        ];
+
+      case ExplorerNodeKind.loginsFolder:
+        final rows = await _rows('''
+SELECT name, type_desc, is_disabled
+FROM sys.server_principals
+WHERE type IN ('S','U','G','E','X') AND name NOT LIKE '##%'
+ORDER BY name;''');
+        return [
+          for (final r in rows)
+            ExplorerNode(
+              id: '$id/${r['name']}',
+              kind: ExplorerNodeKind.login,
+              label: _isTrue(r['is_disabled'])
+                  ? '${r['name']} (disabled)'
+                  : r['name'] as String,
+              name: r['name'] as String,
+              detail: r['type_desc'] as String?,
+            ),
+        ];
+
+      case ExplorerNodeKind.column:
+      case ExplorerNodeKind.procedure:
+      case ExplorerNodeKind.function:
+      case ExplorerNodeKind.login:
+      case ExplorerNodeKind.message:
+        return const [];
+    }
+  }
+
+  ExplorerNode _databaseNode(String parentId, String name, String? state) {
+    final online = state == null || state == 'ONLINE';
+    return ExplorerNode(
+      id: '$parentId/db:$name',
+      kind: ExplorerNodeKind.database,
+      label: online ? name : '$name (${_titleCase(state)})',
+      database: name,
+      name: name,
+    );
+  }
+
+  ExplorerNode _folder(String parentId, String key, ExplorerNodeKind kind,
+          String label, String? db) =>
+      ExplorerNode(id: '$parentId/$key', kind: kind, label: label, database: db);
+
+  Future<List<ExplorerNode>> _schemaObjects(
+      ExplorerNode folder, String catalogView, ExplorerNodeKind kind,
+      {String? typeFilter}) async {
+    final db = quoteIdentifier(folder.database!);
+    final where = [
+      'o.is_ms_shipped = 0',
+      if (typeFilter != null) 'o.$typeFilter',
+    ].join(' AND ');
+    final rows = await _rows('''
+SELECT s.name AS schema_name, o.name, o.type
+FROM $db.sys.$catalogView AS o
+JOIN $db.sys.schemas AS s ON s.schema_id = o.schema_id
+WHERE $where
+ORDER BY s.name, o.name;''');
+    return [
+      for (final r in rows)
+        ExplorerNode(
+          id: '${folder.id}/${r['schema_name']}.${r['name']}',
+          kind: kind,
+          label: '${r['schema_name']}.${r['name']}',
+          database: folder.database,
+          schema: r['schema_name'] as String,
+          name: r['name'] as String,
+          detail: (r['type'] as String?)?.trim(),
+        ),
+    ];
+  }
+
+  Future<List<ExplorerNode>> _columns(ExplorerNode folder) async {
+    final db = quoteIdentifier(folder.database!);
+    final objectName = quoteString(
+        '${quoteIdentifier(folder.database!)}.${quoteIdentifier(folder.schema!)}'
+        '.${quoteIdentifier(folder.name!)}');
+    final rows = await _rows('''
+SELECT c.name, ty.name AS type_name, c.max_length, c.precision, c.scale,
+       c.is_nullable, c.is_computed,
+       CAST(CASE WHEN EXISTS (
+         SELECT 1 FROM $db.sys.index_columns AS ic
+         JOIN $db.sys.indexes AS i
+           ON i.object_id = ic.object_id AND i.index_id = ic.index_id
+         WHERE i.is_primary_key = 1 AND ic.object_id = c.object_id
+           AND ic.column_id = c.column_id) THEN 1 ELSE 0 END AS bit) AS is_pk,
+       CAST(CASE WHEN EXISTS (
+         SELECT 1 FROM $db.sys.foreign_key_columns AS fk
+         WHERE fk.parent_object_id = c.object_id
+           AND fk.parent_column_id = c.column_id) THEN 1 ELSE 0 END AS bit) AS is_fk
+FROM $db.sys.columns AS c
+JOIN $db.sys.types AS ty ON ty.user_type_id = c.user_type_id
+WHERE c.object_id = OBJECT_ID($objectName)
+ORDER BY c.column_id;''');
+    return [
+      for (final r in rows)
+        ExplorerNode(
+          id: '${folder.id}/${r['name']}',
+          kind: ExplorerNodeKind.column,
+          label: columnLabel(
+            name: r['name'] as String,
+            typeName: r['type_name'] as String,
+            maxLength: _int(r['max_length']),
+            precision: _int(r['precision']),
+            scale: _int(r['scale']),
+            nullable: _isTrue(r['is_nullable']),
+            isPrimaryKey: _isTrue(r['is_pk']),
+            isForeignKey: _isTrue(r['is_fk']),
+            isComputed: _isTrue(r['is_computed']),
+          ),
+          database: folder.database,
+          schema: folder.schema,
+          name: r['name'] as String,
+          isPrimaryKey: _isTrue(r['is_pk']),
+        ),
+    ];
+  }
+
+  Future<List<Map<String, Object?>>> _rows(String sql) async {
+    final result = await session.query(sql);
+    return result.first.maps.toList();
+  }
+
+  static int _int(Object? v) => v is int ? v : int.tryParse('$v') ?? 0;
+  static bool _isTrue(Object? v) => v == true || v == 1;
+  static String _titleCase(String? s) => s == null || s.isEmpty
+      ? ''
+      : s[0].toUpperCase() + s.substring(1).toLowerCase().replaceAll('_', ' ');
+}
+
+/// SSMS-style column label, e.g. `Id (PK, int, not null)`.
+String columnLabel({
+  required String name,
+  required String typeName,
+  required int maxLength,
+  required int precision,
+  required int scale,
+  required bool nullable,
+  bool isPrimaryKey = false,
+  bool isForeignKey = false,
+  bool isComputed = false,
+}) {
+  final parts = [
+    if (isPrimaryKey) 'PK',
+    if (isForeignKey) 'FK',
+    if (isComputed) 'Computed',
+    formatColumnType(typeName, maxLength, precision, scale),
+    nullable ? 'null' : 'not null',
+  ];
+  return '$name (${parts.join(', ')})';
+}
+
+/// Formats a `sys.types` name with its length/precision as SQL declares it:
+/// `nvarchar(50)`, `varchar(max)`, `decimal(18,2)`, `datetime2(7)`.
+String formatColumnType(String typeName, int maxLength, int precision, int scale) {
+  switch (typeName.toLowerCase()) {
+    case 'varchar' || 'char' || 'varbinary' || 'binary':
+      return '$typeName(${maxLength == -1 ? 'max' : maxLength})';
+    case 'nvarchar' || 'nchar':
+      return '$typeName(${maxLength == -1 ? 'max' : maxLength ~/ 2})';
+    case 'decimal' || 'numeric':
+      return '$typeName($precision,$scale)';
+    case 'datetime2' || 'time' || 'datetimeoffset':
+      return '$typeName($scale)';
+    default:
+      return typeName;
+  }
+}

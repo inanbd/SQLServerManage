@@ -1,0 +1,90 @@
+import 'package:sqlserver_tds/sqlserver_tds.dart';
+
+/// The app's view of one SQL Server session.
+///
+/// Everything in the UI talks to this interface rather than to
+/// [SqlConnection] directly, so widget tests can run against an in-memory
+/// fake and the driver can evolve without touching the UI.
+abstract class DatabaseSession {
+  ServerInfo get serverInfo;
+
+  /// Current database of the session (follows `USE` statements).
+  String get database;
+
+  bool get isOpen;
+  bool get isBusy;
+
+  /// Completes when the session closes for any reason.
+  Future<void> get done;
+
+  /// Streams the results of one batch (no `GO` separators).
+  Stream<QueryEvent> execute(String sql);
+
+  /// Runs one batch and collects its results.
+  Future<BatchResult> query(String sql, {bool throwOnError = true});
+
+  /// Cancels the running request, if any.
+  Future<void> cancel();
+
+  Future<void> close();
+}
+
+/// Opens [DatabaseSession]s. Overridden in tests with a fake.
+abstract class SessionFactory {
+  const SessionFactory();
+
+  Future<DatabaseSession> open(ConnectionOptions options);
+}
+
+/// Production factory backed by the pure-Dart TDS driver.
+class TdsSessionFactory extends SessionFactory {
+  const TdsSessionFactory();
+
+  @override
+  Future<DatabaseSession> open(ConnectionOptions options) async =>
+      TdsDatabaseSession(await SqlConnection.connect(options));
+}
+
+/// Thin adapter from [SqlConnection] to [DatabaseSession].
+class TdsDatabaseSession implements DatabaseSession {
+  TdsDatabaseSession(this._connection);
+
+  final SqlConnection _connection;
+
+  @override
+  ServerInfo get serverInfo => _connection.serverInfo;
+
+  @override
+  String get database => _connection.database;
+
+  @override
+  bool get isOpen => _connection.isOpen;
+
+  @override
+  bool get isBusy => _connection.isBusy;
+
+  @override
+  Future<void> get done => _connection.done;
+
+  @override
+  Stream<QueryEvent> execute(String sql) => _connection.execute(sql);
+
+  @override
+  Future<BatchResult> query(String sql, {bool throwOnError = true}) =>
+      _connection.query(sql, throwOnError: throwOnError);
+
+  @override
+  Future<void> cancel() => _connection.cancel();
+
+  @override
+  Future<void> close() => _connection.close();
+}
+
+/// Turns any error thrown while connecting or querying into text fit for
+/// the UI.
+String describeError(Object error) {
+  return switch (error) {
+    SqlServerDriverException e => e.message,
+    _ => error.toString(),
+  };
+}
