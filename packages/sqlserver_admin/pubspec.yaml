@@ -1,0 +1,19 @@
+name: sqlserver_admin
+description: >-
+  SQL Server administration in pure Dart: server capabilities, backup and
+  restore, security, Activity Monitor, SQL Agent, Query Store and Extended
+  Events.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  sqlserver_tds:
+    path: ../sqlserver_tds
+  xml: ^7.1.0
+
+dev_dependencies:
+  lints: ^5.1.0
+  test: ^1.25.0
