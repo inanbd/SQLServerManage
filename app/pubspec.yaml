@@ -48,6 +48,8 @@ dependencies:
     path: ../packages/sqlserver_entra
   tsql_language:
     path: ../packages/tsql_language
+  sqlserver_scripting:
+    path: ../packages/sqlserver_scripting
   file_selector: ^1.1.0
 
 dev_dependencies:

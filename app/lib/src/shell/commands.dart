@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../connection/connect_dialog.dart';
 import '../data/database_session.dart';
+import '../designer/designer_commands.dart';
+import '../designer/table_designer_controller.dart';
+import '../edit_data/edit_data_controller.dart';
 import '../editor/editor_commands.dart';
 import '../files/file_service.dart';
 import '../plans/plan_document.dart';
@@ -10,6 +13,7 @@ import '../plans/plan_view.dart';
 import '../query/query_dialogs.dart';
 import '../query/query_tab_controller.dart';
 import '../workspace/connected_server.dart';
+import '../workspace/document.dart';
 import '../workspace/workspace.dart';
 
 /// "Connect" command: shows the Connect dialog.
@@ -194,7 +198,7 @@ Future<void> openFileCommand(BuildContext context, WidgetRef ref) async {
     }
     // Reuse an open tab for the same file.
     final workspace = ref.read(workspaceProvider);
-    for (final t in workspace.tabs) {
+    for (final t in workspace.queryTabs) {
       if (t.filePath == path) {
         ref.read(workspaceProvider.notifier).activate(t.id);
         return;
@@ -239,24 +243,46 @@ Future<bool> saveCommand(
   }
 }
 
+/// Saves any kind of document: a query file, a table design, or the
+/// pending row of an edit grid. Returns whether it is clean afterwards.
+Future<bool> saveDocumentCommand(
+  BuildContext context,
+  WidgetRef ref,
+  WorkspaceDocument doc,
+) async {
+  return switch (doc) {
+    final QueryTabController q => saveCommand(context, ref, tab: q),
+    final TableDesignerController d => saveDesignerCommand(context, ref, d),
+    final EditDataController e => _commitPendingRows(e),
+    _ => Future.value(true),
+  };
+}
+
+Future<bool> _commitPendingRows(EditDataController e) async {
+  for (var i = 0; i < e.rows.length; i++) {
+    if (e.rows[i].isModified && !await e.commitRow(i)) return false;
+  }
+  return true;
+}
+
 /// Closes [tab], asking to save unsaved changes first.
 Future<void> closeTabCommand(
   BuildContext context,
   WidgetRef ref,
-  QueryTabController tab,
+  WorkspaceDocument tab,
 ) async {
   if (tab.isDirty) {
     final choice = await showSaveChangesDialog(context, [tab.displayTitle]);
     if (choice == SaveChoice.cancel || !context.mounted) return;
     if (choice == SaveChoice.save &&
-        !await saveCommand(context, ref, tab: tab)) {
+        !await saveDocumentCommand(context, ref, tab)) {
       return;
     }
   }
   ref.read(workspaceProvider.notifier).closeTab(tab.id);
 }
 
-/// Asks about unsaved tabs before quitting. Returns whether to quit.
+/// Asks about unsaved documents before quitting. Returns whether to quit.
 Future<bool> confirmExitCommand(BuildContext context, WidgetRef ref) async {
   final dirty = [
     for (final t in ref.read(workspaceProvider).tabs)
@@ -270,7 +296,7 @@ Future<bool> confirmExitCommand(BuildContext context, WidgetRef ref) async {
   if (choice == SaveChoice.save) {
     for (final t in dirty) {
       if (!context.mounted) return false;
-      if (!await saveCommand(context, ref, tab: t)) return false;
+      if (!await saveDocumentCommand(context, ref, t)) return false;
     }
   }
   return true;

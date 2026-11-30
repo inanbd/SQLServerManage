@@ -66,6 +66,41 @@ class ExplorerController extends ChangeNotifier {
     await _load(target);
   }
 
+  /// Reloads every loaded node matching [test] (e.g. a database's Tables
+  /// folder after a table was created or renamed).
+  Future<void> refreshWhere(bool Function(ExplorerNode node) test) async {
+    final matches = <ExplorerNode>[];
+    void walk(ExplorerNode n) {
+      if (test(n) && n.children != null) matches.add(n);
+      for (final c in n.children ?? const <ExplorerNode>[]) {
+        walk(c);
+      }
+    }
+
+    walk(root);
+    for (final m in matches) {
+      await refresh(m);
+    }
+  }
+
+  /// The node whose children include [node].
+  ExplorerNode? parentOf(ExplorerNode node) {
+    ExplorerNode? found;
+    void walk(ExplorerNode n) {
+      if (found != null) return;
+      for (final c in n.children ?? const <ExplorerNode>[]) {
+        if (identical(c, node)) {
+          found = n;
+          return;
+        }
+        walk(c);
+      }
+    }
+
+    walk(root);
+    return found;
+  }
+
   Future<void> _load(ExplorerNode node) async {
     node.loading = true;
     _notify();

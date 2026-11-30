@@ -45,8 +45,45 @@ class ConnectedServer {
   String get explorerLabel =>
       '${profile.server} (SQL Server ${info.version} - $loginName)';
 
+  /// Sessions connected to one database each, used for Script As, Delete,
+  /// Rename and catalog reads. Opened on first use and kept until the
+  /// server disconnects (catalog views are per database, and Azure SQL
+  /// Database does not allow switching databases on a session).
+  final Map<String, Future<DatabaseSession>> _databaseSessions = {};
+
+  Future<DatabaseSession> databaseSession(
+    SessionFactory factory,
+    String database,
+  ) async {
+    final key = database.toLowerCase();
+    final existing = _databaseSessions[key];
+    if (existing != null) {
+      try {
+        final session = await existing;
+        if (session.isOpen) return session;
+      } catch (_) {
+        // Fall through and reconnect.
+      }
+    }
+    final opening = factory.open(options.copyWith(database: database));
+    _databaseSessions[key] = opening;
+    try {
+      return await opening;
+    } catch (_) {
+      _databaseSessions.remove(key);
+      rethrow;
+    }
+  }
+
   Future<void> dispose() async {
     explorer.dispose();
+    final sessions = _databaseSessions.values.toList();
+    _databaseSessions.clear();
+    for (final s in sessions) {
+      try {
+        await (await s).close();
+      } catch (_) {}
+    }
     await explorerSession.close();
   }
 }

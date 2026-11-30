@@ -239,6 +239,48 @@ List<QueryEvent> fakeCatalogResponder(String sql, FakeDatabaseSession s) {
       ],
     );
   }
+  if (lower.contains('.sys.sequences')) {
+    return resultSet(
+      [
+        col('schema_name', 'sysname'),
+        col('name', 'sysname'),
+        col('type', 'char(2)'),
+      ],
+      [
+        ['dbo', 'OrderNumbers', 'SO'],
+      ],
+    );
+  }
+  if (lower.contains('.sys.synonyms')) {
+    return resultSet([
+      col('schema_name', 'sysname'),
+      col('name', 'sysname'),
+      col('type', 'char(2)'),
+    ], const []);
+  }
+  if (lower.contains('is_table_type')) {
+    return resultSet([
+      col('schema_name', 'sysname'),
+      col('name', 'sysname'),
+    ], const []);
+  }
+  if (lower.contains('.sys.triggers')) {
+    return resultSet(
+      [col('name', 'sysname'), col('is_disabled', 'bit')],
+      [
+        ['trCustomersAudit', false],
+      ],
+    );
+  }
+  if (lower.contains('schema_id = 1 or')) {
+    return resultSet(
+      [col('name', 'sysname')],
+      [
+        ['dbo'],
+        ['sales'],
+      ],
+    );
+  }
   if (lower.contains('.sys.procedures') || lower.contains('.sys.objects')) {
     return resultSet([
       col('schema_name', 'sysname'),

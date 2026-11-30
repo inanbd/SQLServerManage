@@ -16,6 +16,7 @@ import '../results/export.dart';
 import '../results/result_models.dart';
 import '../stats/client_statistics.dart';
 import '../workspace/connected_server.dart';
+import '../workspace/document.dart';
 import 'query_options.dart';
 
 /// Where results go (SSMS: Results to Grid / Text / File).
@@ -29,7 +30,8 @@ enum ResultsView { results, messages, plan, statistics }
 ///
 /// A `ChangeNotifier` rather than Riverpod state because rows stream in at a
 /// high rate; notifications are throttled while a query runs.
-class QueryTabController extends ChangeNotifier implements CompletionHost {
+class QueryTabController extends ChangeNotifier
+    implements CompletionHost, WorkspaceDocument {
   QueryTabController({
     required this.id,
     required this.title,
@@ -49,10 +51,12 @@ class QueryTabController extends ChangeNotifier implements CompletionHost {
     editor.addListener(_onEditorChanged);
   }
 
+  @override
   final String id;
 
   /// Untitled name (`SQLQuery1.sql`), used until the tab is saved.
   final String title;
+  @override
   final ConnectedServer server;
   final SessionFactory sessionFactory;
   @override
@@ -65,6 +69,7 @@ class QueryTabController extends ChangeNotifier implements CompletionHost {
   final FileService? fileService;
 
   /// Database the tab runs in. Follows `USE` and the toolbar dropdown.
+  @override
   String database;
 
   // ------------------------------------------------------------------ file
@@ -76,9 +81,19 @@ class QueryTabController extends ChangeNotifier implements CompletionHost {
   CodeLines? _lastLines;
 
   /// Unsaved changes since the tab was opened or last saved.
+  @override
   bool get isDirty => _dirty;
 
+  @override
+  bool get isBusy => isRunning;
+
+  @override
+  String get tooltip =>
+      '$displayTitle - ${server.profile.server}.$database'
+      ' (${server.loginName})';
+
   /// File name (or untitled name), with `*` when there are unsaved changes.
+  @override
   String get displayTitle {
     final name = filePath == null ? title : baseName(filePath!);
     return _dirty ? '$name*' : name;

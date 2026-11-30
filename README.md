@@ -10,7 +10,8 @@ to install.
 | TDS driver | [`packages/sqlserver_tds`](packages/sqlserver_tds) | SQL, Entra token, NTLM and Windows integrated logins; TLS; parameters; all common types incl. CJK code pages; streaming, cancel |
 | Entra ID sign-in | [`packages/sqlserver_entra`](packages/sqlserver_entra) | Interactive (PKCE), device code, service principal, refresh tokens |
 | T-SQL language services | [`packages/tsql_language`](packages/tsql_language) | Lexer, IntelliSense engine, formatter, SQLCMD preprocessor, showplan parser |
-| Flutter app | [`app/`](app) | Every auth mode, keychain storage, Registered Servers, Object Explorer, T-SQL editor with IntelliSense, results grid/text/file, graphical execution plans, client statistics, query options, SQLCMD mode |
+| Scripting | [`packages/sqlserver_scripting`](packages/sqlserver_scripting) | Script As, Table Designer change scripts, row-edit DML, Generate Scripts, data scripting |
+| Flutter app | [`app/`](app) | Every auth mode, keychain storage, Registered Servers, Object Explorer, T-SQL editor with IntelliSense, results grid/text/file, graphical execution plans, client statistics, query options, SQLCMD mode, Edit Top 200 Rows, Table Designer, Script As, Generate Scripts |
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap and decisions](docs/ROADMAP.md)

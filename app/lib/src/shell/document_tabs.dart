@@ -1,8 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../designer/table_designer_controller.dart';
+import '../designer/table_designer_view.dart';
+import '../edit_data/edit_data_controller.dart';
+import '../edit_data/edit_data_view.dart';
 import '../query/query_tab_controller.dart';
 import '../query/query_tab_view.dart';
+import '../workspace/document.dart';
 import '../workspace/workspace.dart';
 import 'commands.dart';
 
@@ -31,7 +36,22 @@ class DocumentArea extends ConsumerWidget {
             sizing: StackFit.expand,
             children: [
               for (final t in tabs)
-                QueryTabView(key: ValueKey(t.id), controller: t),
+                switch (t) {
+                  final QueryTabController q => QueryTabView(
+                    key: ValueKey(q.id),
+                    controller: q,
+                  ),
+                  final EditDataController e => EditDataView(
+                    key: ValueKey(e.id),
+                    controller: e,
+                    onClose: () => closeTabCommand(context, ref, e),
+                  ),
+                  final TableDesignerController d => TableDesignerView(
+                    key: ValueKey(d.id),
+                    controller: d,
+                  ),
+                  _ => const SizedBox.shrink(),
+                },
             ],
           ),
         ),
@@ -43,7 +63,7 @@ class DocumentArea extends ConsumerWidget {
 class _TabStrip extends ConsumerWidget {
   const _TabStrip({required this.tabs, required this.activeIndex});
 
-  final List<QueryTabController> tabs;
+  final List<WorkspaceDocument> tabs;
   final int activeIndex;
 
   @override
@@ -65,7 +85,7 @@ class _TabStrip extends ConsumerWidget {
 class _DocumentTab extends ConsumerWidget {
   const _DocumentTab({required this.tab, required this.active});
 
-  final QueryTabController tab;
+  final WorkspaceDocument tab;
   final bool active;
 
   @override
@@ -75,11 +95,8 @@ class _DocumentTab extends ConsumerWidget {
     return ListenableBuilder(
       listenable: tab,
       builder: (context, _) {
-        final title =
-            '${tab.displayTitle} - ${tab.server.profile.server}.${tab.database}'
-            ' (${tab.server.loginName})';
         return Tooltip(
-          message: title,
+          message: tab.tooltip,
           waitDuration: const Duration(milliseconds: 700),
           child: InkWell(
             onTap: () => notifier.activate(tab.id),
@@ -98,7 +115,17 @@ class _DocumentTab extends ConsumerWidget {
               ),
               child: Row(
                 children: [
-                  if (tab.isRunning)
+                  if (tab is! QueryTabController)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Icon(
+                        tab is EditDataController
+                            ? Icons.edit_note
+                            : Icons.table_chart_outlined,
+                        size: 14,
+                      ),
+                    ),
+                  if (tab.isBusy)
                     const Padding(
                       padding: EdgeInsets.only(right: 6),
                       child: SizedBox(

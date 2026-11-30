@@ -18,6 +18,17 @@ enum ExplorerNodeKind {
   function,
   columnsFolder,
   column,
+  triggersFolder,
+  trigger,
+  sequencesFolder,
+  sequence,
+  synonymsFolder,
+  synonym,
+  typesFolder,
+  userDefinedType,
+  databaseSecurityFolder,
+  schemasFolder,
+  schema,
   securityFolder,
   loginsFolder,
   login,
@@ -36,19 +47,42 @@ enum ExplorerNodeKind {
     tableValuedFunctionsFolder ||
     scalarFunctionsFolder ||
     columnsFolder ||
+    triggersFolder ||
+    sequencesFolder ||
+    synonymsFolder ||
+    typesFolder ||
+    databaseSecurityFolder ||
+    schemasFolder ||
     securityFolder ||
     loginsFolder => true,
     _ => false,
   };
 
   bool get isExpandable => switch (this) {
-    column || login || procedure || function || message => false,
+    column ||
+    login ||
+    procedure ||
+    function ||
+    trigger ||
+    sequence ||
+    synonym ||
+    userDefinedType ||
+    schema ||
+    message => false,
     _ => true,
   };
 
-  /// Objects that live in a schema and can be scripted.
+  /// Objects that can be scripted (Script As, Delete).
   bool get isSchemaObject => switch (this) {
-    table || view || procedure || function => true,
+    table ||
+    view ||
+    procedure ||
+    function ||
+    trigger ||
+    sequence ||
+    synonym ||
+    userDefinedType ||
+    schema => true,
     _ => false,
   };
 }

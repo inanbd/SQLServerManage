@@ -15,6 +15,8 @@ import 'package:sqlserver_manage/src/workspace/connected_server.dart';
 import 'package:sqlserver_manage/src/object_explorer/explorer_loader.dart';
 import 'package:sqlserver_manage/src/object_explorer/explorer_node.dart';
 import 'package:sqlserver_manage/src/object_explorer/scripting.dart';
+import 'package:sqlserver_manage/src/scripting/scripting_service.dart';
+import 'package:sqlserver_scripting/sqlserver_scripting.dart';
 import 'package:sqlserver_tds/sqlserver_tds.dart';
 
 void main() {
@@ -101,9 +103,9 @@ USE master;''');
     final folders = await children(database);
     final tables = await children(find(folders, 'Tables'));
     expect(tables.map((n) => n.label), ['dbo.Customers', 'dbo.Orders']);
-    final columns = await children(
-      (await children(find(tables, 'dbo.Customers'))).single,
-    );
+    final customerFolders = await children(find(tables, 'dbo.Customers'));
+    expect(customerFolders.map((n) => n.label), ['Columns', 'Triggers']);
+    final columns = await children(customerFolders.first);
     expect(columns.map((n) => n.label), [
       'Id (PK, int, not null)',
       'Name (nvarchar(100), null)',
@@ -112,7 +114,7 @@ USE master;''');
       'Upper (Computed, nvarchar(100), null)',
     ]);
     final orderColumns = await children(
-      (await children(find(tables, 'dbo.Orders'))).single,
+      (await children(find(tables, 'dbo.Orders'))).first,
     );
     expect(orderColumns.last.label, 'CustomerId (FK, int, not null)');
 
@@ -145,7 +147,7 @@ USE master;''');
       schema: 'dbo',
       name: name,
     );
-    final scripter = Scripter(session);
+    final scripter = ExplorerScripts(session);
 
     final select = await scripter.selectTopRows(
       node(ExplorerNodeKind.table, 'Customers'),
@@ -160,21 +162,33 @@ USE master;''');
       'Upper',
     ]);
 
-    final table = await scripter.createTable(
-      node(ExplorerNodeKind.table, 'Customers'),
+    // Script As goes through sqlserver_scripting on a session in the DB.
+    final dbSession = await const TdsSessionFactory().open(
+      options.copyWith(database: db),
     );
-    expect(table, contains('[Id] [int] IDENTITY(1,1) NOT NULL'));
-    expect(table, contains('[Name] [nvarchar](100) NULL'));
+    addTearDown(dbSession.close);
+    const scripting = PackageScriptingService();
+    final table = await scripting.scriptObject(
+      dbSession,
+      const ObjectRef('dbo', 'Customers', ScriptableObjectType.table),
+      ScriptAction.create,
+      options: const ScriptOptions(useDatabase: db),
+    );
+    expect(table, contains('USE [$db]'));
+    expect(table, contains('[Id] int IDENTITY(1,1) NOT NULL'));
+    expect(table, contains('[Name] nvarchar(100) NULL'));
     expect(table, contains('[Upper] AS (upper([Name]))'));
     expect(table, contains('CONSTRAINT [PK_Customers] PRIMARY KEY CLUSTERED'));
     expect(
       table,
       contains('CONSTRAINT [UQ_Customers_Email] UNIQUE NONCLUSTERED'),
     );
-    expect(table, contains('ADD CONSTRAINT [DF_Customers_Email] DEFAULT'));
+    expect(table, contains('CONSTRAINT [DF_Customers_Email] DEFAULT'));
 
-    final proc = await scripter.createModule(
-      node(ExplorerNodeKind.procedure, 'GetCustomer'),
+    final proc = await scripting.scriptObject(
+      dbSession,
+      const ObjectRef('dbo', 'GetCustomer', ScriptableObjectType.procedure),
+      ScriptAction.create,
     );
     expect(proc, contains('CREATE PROCEDURE dbo.GetCustomer'));
   }, skip: skip);

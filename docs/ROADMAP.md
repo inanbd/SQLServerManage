@@ -89,10 +89,23 @@ popup on Android/iOS (tap works).
 
 ## Phase 4: data and schema editing
 
-- [ ] Edit Top 200 Rows (grid editing with generated DML, using RPC parameters)
-- [ ] Table designer (columns, keys, indexes, constraints) with change scripts
-- [ ] Script As CREATE/ALTER/DROP/SELECT/INSERT for all object types
-- [ ] Generate Scripts wizard (schema and data)
+- [x] Edit Top 200 Rows: editable grid with parameterized single-row DML
+      (key/rowversion matching, one-row guarantee, server values returned)
+- [x] Table Designer: columns, keys, indexes, foreign keys, checks,
+      descriptions; change scripts that alter in place or rebuild with data
+      copy; save in one transaction
+- [x] Script As CREATE/ALTER/DROP/DROP And CREATE/SELECT/INSERT/UPDATE/
+      DELETE/EXECUTE for tables, views, procedures, functions, triggers,
+      schemas, sequences, synonyms and user-defined types
+- [x] Generate Scripts wizard (schema and/or data, dependency order,
+      re-runnable drops, progress, cancel)
+- [x] Object Explorer: Delete and Rename, Triggers, Sequences, Synonyms,
+      User-Defined Data Types and Schemas folders
+
+Verified with round-trip integration tests in `packages/sqlserver_scripting`
+and live app tests against SQL Server 2022. Not yet exercised: native file
+dialogs and clipboard on devices, Windows/macOS/mobile builds, and the
+long-press context menu on a real touch screen.
 
 ## Phase 5: administration and performance
 

@@ -641,6 +641,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  sqlserver_scripting:
+    dependency: "direct main"
+    description:
+      path: "../packages/sqlserver_scripting"
+      relative: true
+    source: path
+    version: "0.1.0"
   sqlserver_tds:
     dependency: "direct main"
     description:

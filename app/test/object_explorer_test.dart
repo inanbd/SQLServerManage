@@ -63,7 +63,8 @@ void main() {
       schema: 'dbo',
       name: 'Customers',
     );
-    final script = await Scripter(server.explorerSession).selectTopRows(node);
+    final script = await ExplorerScripts(server.explorerSession)
+        .selectTopRows(node);
     expect(script, contains('SELECT TOP (1000) [Id]\n      ,[Name]'));
     expect(script, contains('FROM [SalesDb].[dbo].[Customers]'));
 

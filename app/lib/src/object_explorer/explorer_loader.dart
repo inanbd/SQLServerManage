@@ -76,6 +76,84 @@ class ExplorerLoader {
             'Programmability',
             db,
           ),
+          _folder(
+            id,
+            'security',
+            ExplorerNodeKind.databaseSecurityFolder,
+            'Security',
+            db,
+          ),
+        ];
+
+      case ExplorerNodeKind.databaseSecurityFolder:
+        return [
+          _folder(id, 'schemas', ExplorerNodeKind.schemasFolder, 'Schemas', db),
+        ];
+
+      case ExplorerNodeKind.schemasFolder:
+        final q = quoteIdentifier(db!);
+        final rows = await _rows('''
+SELECT name FROM $q.sys.schemas
+WHERE schema_id = 1 OR (schema_id >= 5 AND schema_id < 16384)
+ORDER BY name;''');
+        return [
+          for (final r in rows)
+            ExplorerNode(
+              id: '$id/${r['name']}',
+              kind: ExplorerNodeKind.schema,
+              label: r['name'] as String,
+              database: db,
+              schema: r['name'] as String,
+              name: r['name'] as String,
+            ),
+        ];
+
+      case ExplorerNodeKind.sequencesFolder:
+        return _schemaObjects(node, 'sequences', ExplorerNodeKind.sequence);
+      case ExplorerNodeKind.synonymsFolder:
+        return _schemaObjects(node, 'synonyms', ExplorerNodeKind.synonym);
+      case ExplorerNodeKind.typesFolder:
+        final q = quoteIdentifier(db!);
+        final rows = await _rows('''
+SELECT s.name AS schema_name, t.name
+FROM $q.sys.types AS t
+JOIN $q.sys.schemas AS s ON s.schema_id = t.schema_id
+WHERE t.is_user_defined = 1 AND t.is_table_type = 0
+ORDER BY s.name, t.name;''');
+        return [
+          for (final r in rows)
+            ExplorerNode(
+              id: '$id/${r['schema_name']}.${r['name']}',
+              kind: ExplorerNodeKind.userDefinedType,
+              label: '${r['schema_name']}.${r['name']}',
+              database: db,
+              schema: r['schema_name'] as String,
+              name: r['name'] as String,
+            ),
+        ];
+
+      case ExplorerNodeKind.triggersFolder:
+        final q = quoteIdentifier(db!);
+        final table = quoteString(
+          '$q.${quoteIdentifier(node.schema!)}.${quoteIdentifier(node.name!)}',
+        );
+        final rows = await _rows('''
+SELECT tr.name, tr.is_disabled
+FROM $q.sys.triggers AS tr
+WHERE tr.parent_id = OBJECT_ID($table)
+ORDER BY tr.name;''');
+        return [
+          for (final r in rows)
+            ExplorerNode(
+              id: '$id/${r['name']}',
+              kind: ExplorerNodeKind.trigger,
+              label: _isTrue(r['is_disabled'])
+                  ? '${r['name']} (disabled)'
+                  : r['name'] as String,
+              database: db,
+              schema: node.schema,
+              name: r['name'] as String,
+            ),
         ];
 
       case ExplorerNodeKind.programmabilityFolder:
@@ -92,6 +170,27 @@ class ExplorerLoader {
             'functions',
             ExplorerNodeKind.functionsFolder,
             'Functions',
+            db,
+          ),
+          _folder(
+            id,
+            'sequences',
+            ExplorerNodeKind.sequencesFolder,
+            'Sequences',
+            db,
+          ),
+          _folder(
+            id,
+            'synonyms',
+            ExplorerNodeKind.synonymsFolder,
+            'Synonyms',
+            db,
+          ),
+          _folder(
+            id,
+            'types',
+            ExplorerNodeKind.typesFolder,
+            'User-Defined Data Types',
             db,
           ),
         ];
@@ -146,6 +245,15 @@ class ExplorerLoader {
             schema: node.schema,
             name: node.name,
           ),
+          if (node.kind == ExplorerNodeKind.table)
+            ExplorerNode(
+              id: '$id/triggers',
+              kind: ExplorerNodeKind.triggersFolder,
+              label: 'Triggers',
+              database: db,
+              schema: node.schema,
+              name: node.name,
+            ),
         ];
 
       case ExplorerNodeKind.columnsFolder:
@@ -182,6 +290,11 @@ ORDER BY name;''');
       case ExplorerNodeKind.column:
       case ExplorerNodeKind.procedure:
       case ExplorerNodeKind.function:
+      case ExplorerNodeKind.trigger:
+      case ExplorerNodeKind.sequence:
+      case ExplorerNodeKind.synonym:
+      case ExplorerNodeKind.userDefinedType:
+      case ExplorerNodeKind.schema:
       case ExplorerNodeKind.login:
       case ExplorerNodeKind.message:
         return const [];

@@ -124,6 +124,52 @@ versioned JSON (`registered_servers_v1`).
   `:on error exit|ignore`, `GO n`. Problems are listed in Messages and
   nothing runs.
 
+## Data and schema editing
+
+All of these come from the Object Explorer's context menu (right-click, or
+long-press on touch screens) and use `packages/sqlserver_scripting`.
+
+- **Edit Top 200 Rows** (tables): an editable grid on its own session.
+  Double-click, F2 or start typing to edit a cell; Ctrl+0 sets NULL.
+  Changes are committed when you leave the row or press Enter, as one
+  parameterized UPDATE (or INSERT on the trailing `*` row) that must affect
+  exactly one row; server-generated values (identity, defaults, computed
+  columns, rowversion) come back into the grid. A failed commit keeps your
+  edit, marks the row and shows the server's message; Esc reverts the row.
+  Delete removes the selected row after confirmation. Identity, computed and
+  rowversion columns are read-only. Tables without a primary or unique key
+  get a warning: rows are matched by all their values. The SQL pane shows
+  the SELECT behind the grid and can run an edited one.
+- **Design** (tables) and **New Table…** (Tables folder): a column grid
+  (name, data type such as `nvarchar(50)` or `decimal(18, 2)`, allow nulls)
+  with a properties panel (default, identity, computed formula, collation,
+  description, RowGuidCol, sparse), table name/schema/description, Set
+  Primary Key, Indexes/Keys…, Relationships… (foreign keys) and Check
+  Constraints… dialogs, and column insert/delete/reorder. *Generate Change
+  Script* shows the script with Copy/Save. Save (Ctrl+S) lists data-loss and
+  rebuild warnings for confirmation, runs every statement in one transaction
+  (rolled back on error), re-reads the table and refreshes the Object
+  Explorer. Renaming a column updates computed columns, check constraints,
+  keys and index filters that use it (rebuilding the table when a computed
+  column depends on it). Columns referenced by schema-bound views or
+  functions in other objects can't be renamed; the save fails and nothing
+  changes.
+- **Script *Object* as** (tables, views, procedures, functions, triggers,
+  sequences, synonyms, user-defined types, schemas): CREATE, ALTER, DROP,
+  DROP And CREATE, SELECT, INSERT, UPDATE, DELETE and EXECUTE, as offered
+  for each type, to a new query window, a file or the clipboard.
+- **Delete** shows the DROP script and runs it after confirmation;
+  **Rename** (tables and columns) uses `sp_rename`.
+- **Tasks → Generate Scripts…** (databases): the whole database or chosen
+  objects; schema only, data only, or both; IF NOT EXISTS, DROP first, USE
+  DATABASE, and which of indexes, foreign keys, checks, defaults, triggers,
+  descriptions and collations to include; output to a new query window, a
+  file or the clipboard, with progress and Cancel.
+
+The Object Explorer also lists Triggers under each table, Sequences,
+Synonyms and User-Defined Data Types under Programmability, and Schemas
+under each database's Security folder.
+
 ## Keyboard shortcuts
 
 On macOS, Cmd works wherever Ctrl is listed.
@@ -148,6 +194,8 @@ On macOS, Cmd works wherever Ctrl is listed.
 | Format document or selection | Ctrl+K, Ctrl+D |
 | Make uppercase / lowercase | Ctrl+Shift+U / Ctrl+Shift+L |
 | Copy grid selection / with headers | Ctrl+C / Ctrl+Shift+C |
+| Edit rows: edit cell / set NULL / commit row / revert row / delete row | F2 or typing / Ctrl+0 / Enter / Esc / Delete |
+| Table designer: save | Ctrl+S |
 
 All commands are also in the toolbar's **File**, **Edit** and **Query**
 menus. *SQLCMD Mode* and *Query Options…* are there and on the toolbar.
@@ -165,8 +213,11 @@ lib/
   src/platform/              HostPlatform (which auth methods a platform offers)
   src/registered_servers/    Registered Servers model, store, controller, panel
   src/security/              SecretStore (OS keychain) + in-memory fake
-  src/workspace/             Workspace state (servers, query tabs) — Riverpod
-  src/object_explorer/       Tree controller, catalog loader, scripting, panel
+  src/workspace/             Workspace state (servers, documents) — Riverpod
+  src/object_explorer/       Tree controller, catalog loader, context menu, panel
+  src/scripting/             ScriptingService (sqlserver_scripting), Generate Scripts wizard
+  src/edit_data/             Edit Top 200 Rows controller and grid
+  src/designer/              Table designer controller, view, dialogs, type parsing
   src/query/                 Query tab controller, T-SQL editor, tab view
   src/editor/                T-SQL highlighter, editor commands, find panel
   src/intellisense/          Metadata cache and completion controller
@@ -175,7 +226,7 @@ lib/
   src/stats/                 Client statistics trials
   src/results/               Results grid/text, exports, Messages tab
   src/shell/                 Main window, sidebar tabs, toolbar, document tabs, status bar
-  src/widgets/               Split view
+  src/widgets/               Split view, prompt dialog, dialog sizing
 ```
 
 The UI never talks to `SqlConnection` directly: it uses `DatabaseSession`,
@@ -184,6 +235,10 @@ with an in-memory fake (`test/support/fake_session.dart`), so they don't need
 a server. The keychain, Registered Servers store, Entra authenticator
 (`test/support/fake_entra.dart`), browser launcher and host platform are
 faked the same way, so no test opens a browser or reaches the network.
+Scripting goes through `ScriptingService` (`scriptingServiceProvider`);
+tests use `test/support/fake_scripting.dart`, which fakes catalog reads and
+uses the real package for pure parts (actions per type, table diffs, row
+DML).
 
 ## Tests
 
@@ -199,6 +254,11 @@ code against a real server and is skipped unless `MSSQL_TEST_SERVER` is set:
 MSSQL_TEST_SERVER=localhost,1433 MSSQL_TEST_USER=sa \
 MSSQL_TEST_PASSWORD='Dev_Passw0rd!' flutter test test/live_server_test.dart
 ```
+
+`test/live_phase4_test.dart` edits rows, saves designer changes (including a
+failing change that must roll back), creates a table and generates scripts
+in a scratch database through the real `sqlserver_scripting` package; it is
+skipped the same way.
 
 `MSSQL_TEST_ENCRYPT` can be set to `optional`, `mandatory` (the default) or
 `strict`.

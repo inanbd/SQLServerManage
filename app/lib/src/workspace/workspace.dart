@@ -3,12 +3,17 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
+import '../designer/table_designer_controller.dart';
+import '../edit_data/edit_data_controller.dart';
 import '../files/file_service.dart';
 import '../intellisense/schema_cache.dart';
 import '../query/query_tab_controller.dart';
+import '../scripting/scripting_service.dart';
 import 'connected_server.dart';
+import 'document.dart';
 
-/// Servers in the Object Explorer and open query tabs.
+/// Servers in the Object Explorer and open documents (query windows,
+/// Edit Top 200 Rows grids, table designers).
 class WorkspaceState {
   const WorkspaceState({
     this.servers = const [],
@@ -17,15 +22,26 @@ class WorkspaceState {
   });
 
   final List<ConnectedServer> servers;
-  final List<QueryTabController> tabs;
+  final List<WorkspaceDocument> tabs;
   final String? activeTabId;
 
-  QueryTabController? get activeTab {
+  /// The active document of any kind.
+  WorkspaceDocument? get activeDocument {
     for (final t in tabs) {
       if (t.id == activeTabId) return t;
     }
     return null;
   }
+
+  /// The active document when it is a query window (query commands apply).
+  QueryTabController? get activeTab => switch (activeDocument) {
+    final QueryTabController q => q,
+    _ => null,
+  };
+
+  /// Open query windows only.
+  Iterable<QueryTabController> get queryTabs =>
+      tabs.whereType<QueryTabController>();
 
   ConnectedServer? serverById(String id) {
     for (final s in servers) {
@@ -36,7 +52,7 @@ class WorkspaceState {
 
   WorkspaceState copyWith({
     List<ConnectedServer>? servers,
-    List<QueryTabController>? tabs,
+    List<WorkspaceDocument>? tabs,
     String? activeTabId,
     bool clearActiveTab = false,
   }) {
@@ -51,6 +67,7 @@ class WorkspaceState {
 class WorkspaceNotifier extends Notifier<WorkspaceState> {
   int _nextQueryNumber = 1;
   int _nextServerNumber = 1;
+  int _nextDocumentNumber = 1;
 
   /// Mirror of [state] for the dispose callback, where reading `state` is
   /// not allowed.
@@ -124,6 +141,72 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
       unawaited(tab.ensureConnected());
     }
     return tab;
+  }
+
+  /// Opens "Edit Top 200 Rows" for [schema].[name] in [database], or
+  /// activates the grid already open for it.
+  EditDataController editTopRows(
+    ConnectedServer server, {
+    required String database,
+    required String schema,
+    required String name,
+  }) {
+    for (final d in state.tabs.whereType<EditDataController>()) {
+      if (d.server == server &&
+          d.database == database &&
+          d.schema == schema &&
+          d.name == name) {
+        activate(d.id);
+        return d;
+      }
+    }
+    final doc = EditDataController(
+      id: 'e${_nextDocumentNumber++}',
+      server: server,
+      database: database,
+      schema: schema,
+      name: name,
+      sessionFactory: ref.read(sessionFactoryProvider),
+      scripting: ref.read(scriptingServiceProvider),
+    );
+    _set(state.copyWith(tabs: [...state.tabs, doc], activeTabId: doc.id));
+    unawaited(doc.load());
+    return doc;
+  }
+
+  /// Opens the table designer for an existing table, or for a new table
+  /// when [name] is null.
+  TableDesignerController designTable(
+    ConnectedServer server, {
+    required String database,
+    String? schema,
+    String? name,
+  }) {
+    if (name != null) {
+      for (final d in state.tabs.whereType<TableDesignerController>()) {
+        if (d.server == server &&
+            d.database == database &&
+            d.originalSchema == schema &&
+            d.originalName == name) {
+          activate(d.id);
+          return d;
+        }
+      }
+    }
+    final number = _nextDocumentNumber++;
+    final doc = TableDesignerController(
+      id: 'd$number',
+      server: server,
+      database: database,
+      schema: schema,
+      name: name,
+      newTableName: 'Table_$number',
+      sessionFactory: ref.read(sessionFactoryProvider),
+      scripting: ref.read(scriptingServiceProvider),
+    );
+    _set(state.copyWith(tabs: [...state.tabs, doc], activeTabId: doc.id));
+    unawaited(doc.load());
+    return doc;
   }
 
   void activate(String tabId) {
