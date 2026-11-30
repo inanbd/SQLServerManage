@@ -23,7 +23,14 @@ class ExplorerController extends ChangeNotifier {
   ExplorerNode? selected;
   bool _disposed = false;
 
-  ExplorerLoader get _loader => ExplorerLoader(server.explorerSession);
+  late final ExplorerLoader _loader = ExplorerLoader(server.explorerSession);
+
+  /// Server features the tree was built for.
+  Future<ExplorerFeatures> get features => _loader.features;
+
+  /// The detected features, or defaults (everything shown) until known.
+  ExplorerFeatures get loadedFeatures =>
+      _loader.loadedFeatures ?? const ExplorerFeatures();
 
   /// Nodes currently visible, depth-first, with their depth.
   List<(ExplorerNode, int)> get visibleNodes {

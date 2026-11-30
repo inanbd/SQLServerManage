@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sqlserver_manage/src/admin/admin_service.dart';
 import 'package:sqlserver_manage/src/app/app.dart';
 import 'package:sqlserver_manage/src/connection/connection_profile.dart';
 import 'package:sqlserver_manage/src/connection/recent_connections.dart';
@@ -15,6 +16,7 @@ import 'package:sqlserver_manage/src/shell/main_window.dart';
 import 'package:sqlserver_manage/src/workspace/connected_server.dart';
 import 'package:sqlserver_manage/src/workspace/workspace.dart';
 
+import 'fake_admin.dart';
 import 'fake_entra.dart';
 import 'fake_files.dart';
 import 'fake_scripting.dart';
@@ -32,6 +34,7 @@ Future<ProviderContainer> pumpApp(
   List<Uri>? openedUrls,
   FakeFileService? files,
   ScriptingService? scripting,
+  AdminService? admin,
   Size size = const Size(1400, 900),
 }) async {
   tester.view.physicalSize = size;
@@ -57,6 +60,7 @@ Future<ProviderContainer> pumpApp(
         scriptingServiceProvider.overrideWithValue(
           scripting ?? FakeScriptingService(),
         ),
+        adminServiceProvider.overrideWithValue(admin ?? FakeAdminService()),
         browserLauncherProvider.overrideWithValue(
           (uri) async => openedUrls?.add(uri),
         ),

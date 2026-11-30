@@ -98,10 +98,14 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
   }
 
   /// Removes the server from the Object Explorer and closes its explorer
-  /// session. Query tabs keep their own sessions, as in SSMS.
+  /// session. Query tabs keep their own sessions, as in SSMS; tool
+  /// documents (Activity Monitor, reports, live data) close.
   Future<void> disconnect(String serverId) async {
     final server = state.serverById(serverId);
     if (server == null) return;
+    for (final t in state.tabs.whereType<ToolDocument>().toList()) {
+      if (t.server == server) closeTab(t.id);
+    }
     _set(
       state.copyWith(
         servers: [
@@ -206,6 +210,25 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
     );
     _set(state.copyWith(tabs: [...state.tabs, doc], activeTabId: doc.id));
     unawaited(doc.load());
+    return doc;
+  }
+
+  /// Opens the tool document [toolKey] on [server], or activates the one
+  /// already open.
+  T openTool<T extends ToolDocument>(
+    ConnectedServer server,
+    String toolKey,
+    T Function(String id) create,
+  ) {
+    for (final d in state.tabs.whereType<T>()) {
+      if (d.server == server && d.toolKey == toolKey) {
+        activate(d.id);
+        return d;
+      }
+    }
+    final doc = create('t${_nextDocumentNumber++}');
+    _set(state.copyWith(tabs: [...state.tabs, doc], activeTabId: doc.id));
+    doc.start();
     return doc;
   }
 

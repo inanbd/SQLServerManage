@@ -48,6 +48,12 @@ class MainToolbar extends ConsumerWidget {
                 label: 'New Query',
                 onPressed: () => newQueryCommand(context, ref),
               ),
+              _ToolButton(
+                key: const Key('toolbar.activityMonitor'),
+                icon: Icons.monitor_heart_outlined,
+                label: 'Activity Monitor',
+                onPressed: () => activityMonitorCommand(context, ref),
+              ),
               const _ToolbarDivider(),
               if (active != null)
                 ListenableBuilder(

@@ -191,7 +191,17 @@ class _NodeRowState extends ConsumerState<_NodeRow> {
           onTap: () {
             if (_menu.isOpen) _menu.close();
             _controller.select(node);
-            _controller.toggle(node);
+            if (node.kind.isExpandable) {
+              _controller.toggle(node);
+            } else {
+              explorerDefaultAction(
+                context,
+                ref,
+                widget.server,
+                node,
+                onCommandRun: widget.onCommandRun,
+              )?.call();
+            }
           },
           child: Container(
             color: selected ? scheme.secondaryContainer : null,
@@ -238,6 +248,27 @@ class _NodeRowState extends ConsumerState<_NodeRow> {
       ExplorerNodeKind.column =>
         node.isPrimaryKey ? Icons.key : Icons.view_column_outlined,
       ExplorerNodeKind.login => Icons.person_outline,
+      ExplorerNodeKind.user => Icons.person,
+      ExplorerNodeKind.serverRole ||
+      ExplorerNodeKind.databaseRole => Icons.groups_outlined,
+      ExplorerNodeKind.agent =>
+        node.detail == 'stopped' ? Icons.smart_toy_outlined : Icons.smart_toy,
+      ExplorerNodeKind.job => switch (node.detail) {
+        'running' => Icons.play_circle,
+        'failed' => Icons.error,
+        'disabled' => Icons.pause_circle_outline,
+        _ => Icons.work_outline,
+      },
+      ExplorerNodeKind.jobActivityMonitor => Icons.work_history_outlined,
+      ExplorerNodeKind.xeSession =>
+        node.detail == 'running'
+            ? Icons.play_circle_outline
+            : Icons.stop_circle_outlined,
+      ExplorerNodeKind.queryStoreReport =>
+        node.detail == 'regressed'
+            ? Icons.trending_down
+            : Icons.leaderboard_outlined,
+      ExplorerNodeKind.managementFolder => Icons.build_outlined,
       ExplorerNodeKind.securityFolder ||
       ExplorerNodeKind.databaseSecurityFolder => Icons.shield_outlined,
       ExplorerNodeKind.message => Icons.info_outline,
@@ -252,6 +283,10 @@ class _NodeRowState extends ConsumerState<_NodeRow> {
       ExplorerNodeKind.server => scheme.primary,
       ExplorerNodeKind.database => scheme.tertiary,
       ExplorerNodeKind.column when node.isPrimaryKey => const Color(0xFFC9A227),
+      ExplorerNodeKind.job when node.detail == 'failed' => scheme.error,
+      ExplorerNodeKind.job ||
+      ExplorerNodeKind.xeSession when node.detail == 'running' => Colors.green,
+      ExplorerNodeKind.agent when node.detail == 'stopped' => scheme.error,
       _ => scheme.onSurfaceVariant,
     };
   }

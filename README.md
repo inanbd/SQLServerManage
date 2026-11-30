@@ -11,7 +11,8 @@ to install.
 | Entra ID sign-in | [`packages/sqlserver_entra`](packages/sqlserver_entra) | Interactive (PKCE), device code, service principal, refresh tokens |
 | T-SQL language services | [`packages/tsql_language`](packages/tsql_language) | Lexer, IntelliSense engine, formatter, SQLCMD preprocessor, showplan parser |
 | Scripting | [`packages/sqlserver_scripting`](packages/sqlserver_scripting) | Script As, Table Designer change scripts, row-edit DML, Generate Scripts, data scripting |
-| Flutter app | [`app/`](app) | Every auth mode, keychain storage, Registered Servers, Object Explorer, T-SQL editor with IntelliSense, results grid/text/file, graphical execution plans, client statistics, query options, SQLCMD mode, Edit Top 200 Rows, Table Designer, Script As, Generate Scripts |
+| Administration | [`packages/sqlserver_admin`](packages/sqlserver_admin) | Backup and restore planning, logins/users/roles/permissions, Activity Monitor, SQL Agent, Query Store, Extended Events |
+| Flutter app | [`app/`](app) | Every auth mode, keychain storage, Registered Servers, Object Explorer, T-SQL editor with IntelliSense, results grid/text/file, graphical execution plans, client statistics, query options, SQLCMD mode, Edit Top 200 Rows, Table Designer, Script As, Generate Scripts, backup/restore, security, Activity Monitor, Agent jobs, Query Store, Extended Events |
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap and decisions](docs/ROADMAP.md)

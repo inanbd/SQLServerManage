@@ -1,13 +1,22 @@
 # Architecture
 
 SQLServerManage is a Flutter take on SQL Server Management Studio. It is a
-monorepo with two parts:
+monorepo of pure-Dart packages (no Flutter dependency) and one Flutter app:
 
 ```
 SQLServerManage/
-├── packages/sqlserver_tds/   Pure-Dart SQL Server driver (no Flutter dependency)
-└── app/                      Flutter application (desktop first, adaptive to mobile)
+├── packages/sqlserver_tds/        SQL Server driver (TDS wire protocol)
+├── packages/sqlserver_entra/      Microsoft Entra ID sign-in flows
+├── packages/tsql_language/        Lexer, IntelliSense, formatter, SQLCMD, showplan
+├── packages/sqlserver_scripting/  Script As, Table Designer, Generate Scripts
+├── packages/sqlserver_admin/      Backup/restore, security, Activity Monitor,
+│                                  Agent, Query Store, Extended Events
+└── app/                           Flutter application (desktop first, adaptive to mobile)
 ```
+
+The packages above the driver take a `SqlRunner` (a function that runs a
+batch and returns its results) rather than a connection, so they are tested
+against a real server and faked in widget tests the same way.
 
 ## Why a pure-Dart driver
 
@@ -20,9 +29,9 @@ Trade-offs we accepted:
 - **Web needs a relay.** Browsers cannot open TCP sockets. The web build is
   deferred; when it comes, the same `sqlserver_tds` package can run inside a
   small Dart server that the browser reaches over WebSocket.
-- **Windows and Entra logins are ours to implement.** SQL logins and Entra
-  access tokens are supported now. NTLM and integrated (Kerberos/SSPI)
-  logins are on the roadmap.
+- **Windows and Entra logins are ours to implement.** SQL logins, Entra
+  access tokens and NTLMv2 are implemented in Dart; Windows integrated
+  login calls SSPI through `dart:ffi` on Windows.
 
 ## Driver layers (`packages/sqlserver_tds/lib/src`)
 

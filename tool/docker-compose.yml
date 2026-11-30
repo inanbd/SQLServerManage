@@ -12,6 +12,7 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
       MSSQL_SA_PASSWORD: "Dev_Passw0rd!"
+      MSSQL_AGENT_ENABLED: "true"
     ports:
       - "1433:1433"
     healthcheck:

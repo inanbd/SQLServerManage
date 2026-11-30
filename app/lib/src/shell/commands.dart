@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../admin/activity_monitor.dart';
 import '../connection/connect_dialog.dart';
 import '../data/database_session.dart';
 import '../designer/designer_commands.dart';
@@ -52,6 +53,13 @@ Future<void> newQueryCommand(BuildContext context, WidgetRef ref) async {
             ? workspace.activeTab?.database
             : null,
       );
+}
+
+/// "Activity Monitor" toolbar command: opens it for the current server.
+Future<void> activityMonitorCommand(BuildContext context, WidgetRef ref) async {
+  final server = await _currentServer(context, ref);
+  if (server == null) return;
+  openActivityMonitor(ref, server);
 }
 
 QueryTabController? _active(WidgetRef ref) =>

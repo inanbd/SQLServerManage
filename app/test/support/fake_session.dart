@@ -317,6 +317,61 @@ List<QueryEvent> fakeCatalogResponder(String sql, FakeDatabaseSession s) {
       ],
     );
   }
+  if (lower.contains('sys.server_principals') && lower.contains("type = 'r'")) {
+    return resultSet(
+      [col('name', 'sysname'), col('is_fixed_role', 'bit')],
+      [
+        ['dbcreator', true],
+        ['public', false],
+        ['sysadmin', true],
+      ],
+    );
+  }
+  if (lower.contains('.sys.database_principals') &&
+      lower.contains("type = 'r'")) {
+    return resultSet(
+      [col('name', 'sysname'), col('is_fixed_role', 'bit')],
+      [
+        ['db_datareader', true],
+        ['public', false],
+        ['reporting', false],
+      ],
+    );
+  }
+  if (lower.contains('.sys.database_principals')) {
+    return resultSet(
+      [col('name', 'sysname'), col('type_desc', 'nvarchar(60)')],
+      [
+        ['app_user', 'SQL_USER'],
+        ['dbo', 'SQL_USER'],
+        ['guest', 'SQL_USER'],
+      ],
+    );
+  }
+  if (lower.contains('msdb.dbo.sysjobs')) {
+    return resultSet(
+      [
+        col('name', 'sysname'),
+        col('enabled', 'tinyint'),
+        col('is_running', 'bit'),
+        col('last_run_status', 'int'),
+      ],
+      [
+        ['Nightly backup', 1, false, 1],
+        ['Purge history', 0, false, null],
+        ['Reindex', 1, true, 0],
+      ],
+    );
+  }
+  if (lower.contains('sys.server_event_sessions')) {
+    return resultSet(
+      [col('name', 'sysname'), col('is_running', 'bit')],
+      [
+        ['system_health', true],
+        ['trace_app', false],
+      ],
+    );
+  }
   if (lower.contains('sys.server_principals')) {
     return resultSet(
       [

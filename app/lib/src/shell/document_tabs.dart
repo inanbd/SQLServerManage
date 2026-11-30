@@ -50,6 +50,10 @@ class DocumentArea extends ConsumerWidget {
                     key: ValueKey(d.id),
                     controller: d,
                   ),
+                  final ToolDocument t => KeyedSubtree(
+                    key: ValueKey(t.id),
+                    child: Builder(builder: t.buildView),
+                  ),
                   _ => const SizedBox.shrink(),
                 },
             ],
@@ -118,12 +122,11 @@ class _DocumentTab extends ConsumerWidget {
                   if (tab is! QueryTabController)
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
-                      child: Icon(
-                        tab is EditDataController
-                            ? Icons.edit_note
-                            : Icons.table_chart_outlined,
-                        size: 14,
-                      ),
+                      child: Icon(switch (tab) {
+                        final ToolDocument t => t.icon,
+                        EditDataController() => Icons.edit_note,
+                        _ => Icons.table_chart_outlined,
+                      }, size: 14),
                     ),
                   if (tab.isBusy)
                     const Padding(

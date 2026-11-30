@@ -32,6 +32,27 @@ enum ExplorerNodeKind {
   securityFolder,
   loginsFolder,
   login,
+  serverRolesFolder,
+  serverRole,
+  usersFolder,
+  user,
+  databaseRolesFolder,
+  databaseRole,
+  managementFolder,
+  extendedEventsFolder,
+  xeSessionsFolder,
+  xeSession,
+  agent,
+  jobsFolder,
+  job,
+
+  /// "Job Activity Monitor" leaf under SQL Server Agent.
+  jobActivityMonitor,
+  queryStoreFolder,
+
+  /// A Query Store report leaf; [ExplorerNode.detail] is `top` or
+  /// `regressed`.
+  queryStoreReport,
 
   /// Placeholder for errors ("Failed to retrieve data …").
   message;
@@ -54,13 +75,28 @@ enum ExplorerNodeKind {
     databaseSecurityFolder ||
     schemasFolder ||
     securityFolder ||
-    loginsFolder => true,
+    loginsFolder ||
+    serverRolesFolder ||
+    usersFolder ||
+    databaseRolesFolder ||
+    managementFolder ||
+    extendedEventsFolder ||
+    xeSessionsFolder ||
+    jobsFolder ||
+    queryStoreFolder => true,
     _ => false,
   };
 
   bool get isExpandable => switch (this) {
     column ||
     login ||
+    serverRole ||
+    user ||
+    databaseRole ||
+    xeSession ||
+    job ||
+    jobActivityMonitor ||
+    queryStoreReport ||
     procedure ||
     function ||
     trigger ||

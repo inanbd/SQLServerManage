@@ -50,6 +50,8 @@ dependencies:
     path: ../packages/tsql_language
   sqlserver_scripting:
     path: ../packages/sqlserver_scripting
+  sqlserver_admin:
+    path: ../packages/sqlserver_admin
   file_selector: ^1.1.0
 
 dev_dependencies:

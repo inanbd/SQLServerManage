@@ -3,22 +3,99 @@ import 'package:sqlserver_tds/sqlserver_tds.dart';
 import '../data/database_session.dart';
 import 'explorer_node.dart';
 
+/// What the server supports, as far as the Object Explorer tree cares.
+class ExplorerFeatures {
+  const ExplorerFeatures({
+    this.engineEdition,
+    this.majorVersion,
+    this.agentRunning,
+  });
+
+  /// `SERVERPROPERTY('EngineEdition')` (null when unknown).
+  final int? engineEdition;
+  final int? majorVersion;
+
+  /// Whether SQL Server Agent runs (null when unknown).
+  final bool? agentRunning;
+
+  bool get isAzureSqlDatabase => engineEdition == 5;
+
+  /// SQL Server Agent exists (not on Azure SQL Database or Express).
+  bool get hasAgent => engineEdition != 5 && engineEdition != 4;
+
+  /// Logins and server roles (Azure SQL Database has database users only).
+  bool get hasServerRoles => !isAzureSqlDatabase;
+
+  /// BACKUP/RESTORE (not on Azure SQL Database; Managed Instance backs up
+  /// to URL only).
+  bool get supportsBackup => !isAzureSqlDatabase;
+
+  /// Query Store: SQL Server 2016+ and Azure.
+  bool get hasQueryStore =>
+      isAzureSqlDatabase || engineEdition == 8 || (majorVersion ?? 13) >= 13;
+}
+
 /// Loads Object Explorer children with catalog-view queries.
 ///
 /// Database-scoped queries use three-part names (`[db].sys.tables`) so the
 /// explorer session never has to switch databases.
 class ExplorerLoader {
-  const ExplorerLoader(this.session);
+  ExplorerLoader(this.session);
 
   final DatabaseSession session;
 
   static const systemDatabases = {'master', 'model', 'msdb', 'tempdb'};
+
+  Future<ExplorerFeatures>? _features;
+
+  /// The features once detected (null before the server node loaded).
+  ExplorerFeatures? loadedFeatures;
+
+  /// Detected once per loader (the tree's lifetime).
+  Future<ExplorerFeatures> get features =>
+      _features ??= _detect().then((f) => loadedFeatures = f);
+
+  Future<ExplorerFeatures> _detect() async {
+    try {
+      final r = await session.query('''
+SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS engine_edition,
+       CAST(PARSENAME(CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)), 4)
+            AS int) AS major_version;''');
+      final m = r.first.maps.firstOrNull ?? const {};
+      final edition = m['engine_edition'];
+      final major = m['major_version'];
+      final features = ExplorerFeatures(
+        engineEdition: edition is int ? edition : null,
+        majorVersion: major is int ? major : null,
+      );
+      if (!features.hasAgent) return features;
+      bool? running;
+      try {
+        final a = await session.query(
+          "SELECT COUNT(*) AS agent_sessions FROM sys.dm_exec_sessions "
+          "WHERE program_name LIKE N'SQLAgent%';",
+        );
+        final n = a.first.maps.firstOrNull?['agent_sessions'];
+        running = n is int ? n > 0 : null;
+      } catch (_) {
+        // No VIEW SERVER STATE: leave unknown.
+      }
+      return ExplorerFeatures(
+        engineEdition: features.engineEdition,
+        majorVersion: features.majorVersion,
+        agentRunning: running,
+      );
+    } catch (_) {
+      return const ExplorerFeatures();
+    }
+  }
 
   Future<List<ExplorerNode>> loadChildren(ExplorerNode node) async {
     final db = node.database;
     final id = node.id;
     switch (node.kind) {
       case ExplorerNodeKind.server:
+        final f = await features;
         return [
           ExplorerNode(
             id: '$id/databases',
@@ -29,6 +106,136 @@ class ExplorerLoader {
             id: '$id/security',
             kind: ExplorerNodeKind.securityFolder,
             label: 'Security',
+          ),
+          ExplorerNode(
+            id: '$id/management',
+            kind: ExplorerNodeKind.managementFolder,
+            label: 'Management',
+          ),
+          if (f.hasAgent)
+            ExplorerNode(
+              id: '$id/agent',
+              kind: ExplorerNodeKind.agent,
+              label: f.agentRunning == false
+                  ? 'SQL Server Agent (stopped)'
+                  : 'SQL Server Agent',
+              detail: f.agentRunning == false ? 'stopped' : 'running',
+            ),
+        ];
+
+      case ExplorerNodeKind.managementFolder:
+        return [
+          ExplorerNode(
+            id: '$id/xe',
+            kind: ExplorerNodeKind.extendedEventsFolder,
+            label: 'Extended Events',
+          ),
+        ];
+
+      case ExplorerNodeKind.extendedEventsFolder:
+        return [
+          ExplorerNode(
+            id: '$id/sessions',
+            kind: ExplorerNodeKind.xeSessionsFolder,
+            label: 'Sessions',
+          ),
+        ];
+
+      case ExplorerNodeKind.xeSessionsFolder:
+        final scoped = (await features).isAzureSqlDatabase;
+        final rows = await _rows(
+          scoped
+              ? '''
+SELECT s.name, CAST(CASE WHEN r.name IS NULL THEN 0 ELSE 1 END AS bit) AS is_running
+FROM sys.database_event_sessions AS s
+LEFT JOIN sys.dm_xe_database_sessions AS r ON r.name = s.name
+ORDER BY s.name;'''
+              : '''
+SELECT s.name, CAST(CASE WHEN r.name IS NULL THEN 0 ELSE 1 END AS bit) AS is_running
+FROM sys.server_event_sessions AS s
+LEFT JOIN sys.dm_xe_sessions AS r ON r.name = s.name
+ORDER BY s.name;''',
+        );
+        return [
+          for (final r in rows)
+            if (r['name'] is String)
+              ExplorerNode(
+                id: '$id/${r['name']}',
+                kind: ExplorerNodeKind.xeSession,
+                label: _isTrue(r['is_running'])
+                    ? r['name'] as String
+                    : '${r['name']} (stopped)',
+                name: r['name'] as String,
+                detail: _isTrue(r['is_running']) ? 'running' : 'stopped',
+              ),
+        ];
+
+      case ExplorerNodeKind.agent:
+        return [
+          ExplorerNode(
+            id: '$id/jobs',
+            kind: ExplorerNodeKind.jobsFolder,
+            label: 'Jobs',
+          ),
+          ExplorerNode(
+            id: '$id/jam',
+            kind: ExplorerNodeKind.jobActivityMonitor,
+            label: 'Job Activity Monitor',
+          ),
+        ];
+
+      case ExplorerNodeKind.jobsFolder:
+        final rows = await _rows('''
+SELECT j.name, j.enabled,
+       CAST(CASE WHEN EXISTS (
+         SELECT 1 FROM msdb.dbo.sysjobactivity AS a
+         WHERE a.job_id = j.job_id
+           AND a.session_id = (SELECT MAX(session_id) FROM msdb.dbo.syssessions)
+           AND a.start_execution_date IS NOT NULL
+           AND a.stop_execution_date IS NULL) THEN 1 ELSE 0 END AS bit) AS is_running,
+       (SELECT TOP (1) h.run_status FROM msdb.dbo.sysjobhistory AS h
+        WHERE h.job_id = j.job_id AND h.step_id = 0
+        ORDER BY h.instance_id DESC) AS last_run_status
+FROM msdb.dbo.sysjobs AS j
+ORDER BY j.name;''');
+        return [
+          for (final r in rows)
+            if (r['name'] is String)
+              ExplorerNode(
+                id: '$id/${r['name']}',
+                kind: ExplorerNodeKind.job,
+                label: _isTrue(r['enabled'])
+                    ? r['name'] as String
+                    : '${r['name']} (disabled)',
+                name: r['name'] as String,
+                detail: _isTrue(r['is_running'])
+                    ? 'running'
+                    : !_isTrue(r['enabled'])
+                    ? 'disabled'
+                    : switch (r['last_run_status']) {
+                        0 => 'failed',
+                        1 => 'succeeded',
+                        3 => 'cancelled',
+                        _ => 'idle',
+                      },
+              ),
+        ];
+
+      case ExplorerNodeKind.queryStoreFolder:
+        return [
+          ExplorerNode(
+            id: '$id/regressed',
+            kind: ExplorerNodeKind.queryStoreReport,
+            label: 'Regressed Queries',
+            database: db,
+            detail: 'regressed',
+          ),
+          ExplorerNode(
+            id: '$id/top',
+            kind: ExplorerNodeKind.queryStoreReport,
+            label: 'Top Resource Consuming Queries',
+            database: db,
+            detail: 'top',
           ),
         ];
 
@@ -66,6 +273,7 @@ class ExplorerLoader {
         ];
 
       case ExplorerNodeKind.database:
+        final f = await features;
         return [
           _folder(id, 'tables', ExplorerNodeKind.tablesFolder, 'Tables', db),
           _folder(id, 'views', ExplorerNodeKind.viewsFolder, 'Views', db),
@@ -83,11 +291,69 @@ class ExplorerLoader {
             'Security',
             db,
           ),
+          if (f.hasQueryStore && db != 'master' && db != 'tempdb')
+            _folder(
+              id,
+              'querystore',
+              ExplorerNodeKind.queryStoreFolder,
+              'Query Store',
+              db,
+            ),
         ];
 
       case ExplorerNodeKind.databaseSecurityFolder:
         return [
+          _folder(id, 'users', ExplorerNodeKind.usersFolder, 'Users', db),
+          _folder(
+            id,
+            'roles',
+            ExplorerNodeKind.databaseRolesFolder,
+            'Roles',
+            db,
+          ),
           _folder(id, 'schemas', ExplorerNodeKind.schemasFolder, 'Schemas', db),
+        ];
+
+      case ExplorerNodeKind.usersFolder:
+        final q = quoteIdentifier(db!);
+        final rows = await _rows('''
+SELECT p.name, p.type_desc
+FROM $q.sys.database_principals AS p
+WHERE p.type NOT IN ('R', 'A')
+ORDER BY p.name;''');
+        return [
+          for (final r in rows)
+            if (r['name'] is String)
+              ExplorerNode(
+                id: '$id/${r['name']}',
+                kind: ExplorerNodeKind.user,
+                label: r['name'] as String,
+                database: db,
+                name: r['name'] as String,
+                detail: r['type_desc'] as String?,
+              ),
+        ];
+
+      case ExplorerNodeKind.databaseRolesFolder:
+        final q = quoteIdentifier(db!);
+        final rows = await _rows('''
+SELECT p.name, p.is_fixed_role
+FROM $q.sys.database_principals AS p
+WHERE p.type = 'R'
+ORDER BY p.is_fixed_role DESC, p.name;''');
+        return [
+          for (final r in rows)
+            if (r['name'] is String)
+              ExplorerNode(
+                id: '$id/${r['name']}',
+                kind: ExplorerNodeKind.databaseRole,
+                label: r['name'] as String,
+                database: db,
+                name: r['name'] as String,
+                detail: _isTrue(r['is_fixed_role']) || r['name'] == 'public'
+                    ? 'fixed'
+                    : null,
+              ),
         ];
 
       case ExplorerNodeKind.schemasFolder:
@@ -260,12 +526,39 @@ ORDER BY tr.name;''');
         return _columns(node);
 
       case ExplorerNodeKind.securityFolder:
+        final f = await features;
         return [
           ExplorerNode(
             id: '$id/logins',
             kind: ExplorerNodeKind.loginsFolder,
             label: 'Logins',
           ),
+          if (f.hasServerRoles)
+            ExplorerNode(
+              id: '$id/serverroles',
+              kind: ExplorerNodeKind.serverRolesFolder,
+              label: 'Server Roles',
+            ),
+        ];
+
+      case ExplorerNodeKind.serverRolesFolder:
+        final rows = await _rows('''
+SELECT name, is_fixed_role
+FROM sys.server_principals
+WHERE type = 'R'
+ORDER BY name;''');
+        return [
+          for (final r in rows)
+            if (r['name'] is String)
+              ExplorerNode(
+                id: '$id/${r['name']}',
+                kind: ExplorerNodeKind.serverRole,
+                label: r['name'] as String,
+                name: r['name'] as String,
+                detail: _isTrue(r['is_fixed_role']) || r['name'] == 'public'
+                    ? 'fixed'
+                    : null,
+              ),
         ];
 
       case ExplorerNodeKind.loginsFolder:
@@ -296,6 +589,13 @@ ORDER BY name;''');
       case ExplorerNodeKind.userDefinedType:
       case ExplorerNodeKind.schema:
       case ExplorerNodeKind.login:
+      case ExplorerNodeKind.serverRole:
+      case ExplorerNodeKind.user:
+      case ExplorerNodeKind.databaseRole:
+      case ExplorerNodeKind.xeSession:
+      case ExplorerNodeKind.job:
+      case ExplorerNodeKind.jobActivityMonitor:
+      case ExplorerNodeKind.queryStoreReport:
       case ExplorerNodeKind.message:
         return const [];
     }

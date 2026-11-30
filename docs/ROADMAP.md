@@ -109,11 +109,34 @@ long-press context menu on a real touch screen.
 
 ## Phase 5: administration and performance
 
-- [ ] Backup and restore dialogs (on-prem); Azure equivalents where applicable
-- [ ] Logins, users, roles and permissions management
-- [ ] Activity Monitor (sessions, waits, expensive queries, data I/O)
-- [ ] SQL Server Agent jobs (on-prem and Managed Instance)
-- [ ] Query Store reports, Extended Events viewer
+- [x] Backup and restore dialogs: full/differential/log, copy-only,
+      compression, checksum, verify, URL destinations, STATS progress;
+      restore plans from msdb history or backup headers (full, matching
+      differential, unbroken log chain, point in time), file relocation.
+      Azure SQL Database hides disk backup; Managed Instance offers URL only
+- [x] Logins, users, roles and permissions: properties dialogs that script
+      only what changed, orphaned users, role membership, securable
+      grant/deny/revoke grid; passwords masked in displayed scripts
+- [x] Activity Monitor: overview charts, processes with blocking chains and
+      head blockers, kill process, waits by category, data file I/O,
+      recent expensive queries with plans
+- [x] SQL Server Agent: jobs and job activity, history, new job wizard
+      (steps and schedules), start/stop/enable/delete
+- [x] Query Store: options, Top Resource Consuming and Regressed Queries,
+      plan comparison, force/unforce
+- [x] Extended Events: sessions (server or database scoped), new session,
+      start/stop/drop, live data viewer
+
+Each action shows its T-SQL before it runs. Verified with integration tests
+in `packages/sqlserver_admin` (real backups and restores including point in
+time, logging in as created logins, a live blocking chain, running Agent
+jobs, forced Query Store plans, live Extended Events) and live app tests
+against SQL Server 2022. Not yet exercised: Azure SQL Database and Managed
+Instance (covered with fakes only), cancelling a backup mid-way, native
+file dialogs, and Windows/macOS/mobile builds. Known behaviour: dropping a
+role that still has members fails with error 15144, as in SSMS; a new job's
+next run time stays empty until Agent refreshes its schedule cache (about
+20 minutes).
 
 ## Phase 6: web
 

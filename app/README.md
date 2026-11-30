@@ -170,6 +170,62 @@ The Object Explorer also lists Triggers under each table, Sequences,
 Synonyms and User-Defined Data Types under Programmability, and Schemas
 under each database's Security folder.
 
+## Administration and performance
+
+These use `packages/sqlserver_admin`. Every dialog has a **Script** menu
+(*Script Action to New Query Window* / *to Clipboard*) that shows the T-SQL
+it would run; passwords are masked in shown scripts and sent only when you
+press OK. Features the server doesn't have are hidden: no Back Up/Restore,
+SQL Server Agent or Server Roles on Azure SQL Database, no Agent on Express;
+Managed Instance backs up to URL only; Extended Events sessions are database
+scoped on Azure SQL Database.
+
+- **Back Up…** (database → Tasks): full, differential or log, copy-only,
+  several destinations (default `<backup folder>/<db>.bak`/`.trn`),
+  append/overwrite, compression, checksum, verify, name, description and
+  expiry, plus the database's backup history. Runs on its own session with
+  a progress bar (from `STATS`) and Stop.
+- **Restore Database…** (Databases folder) / **Tasks → Restore → Database…**:
+  from the database's backup history or from backup files (`RESTORE
+  HEADERONLY`); the restore plan (full, differential, logs) with
+  checkboxes, point in time (STOPAT), target name; *Files* relocates data
+  and log files (`MOVE`); *Options*: REPLACE, RECOVERY/NORECOVERY, close
+  existing connections. Progress and Stop; the Object Explorer refreshes.
+- **Security**: Logins and Server Roles under the server, Users and Roles
+  under each database. *New Login…* / *Properties* (SQL, Windows or Entra
+  login, password and policy, default database/language, server roles,
+  server permissions, enabled/disabled, unlock), *New User…* (for a login,
+  with password, without login, Entra; default schema; role membership),
+  role dialogs with members. The *Securables* page lists explicit
+  permissions; add the database, a schema or an object and tick
+  Grant / With Grant / Deny per permission. *Delete* shows the DROP script
+  first.
+- **Activity Monitor** (toolbar or the server's context menu): Overview
+  graphs (% processor time, waiting tasks, database I/O, batch requests/sec),
+  Processes (sortable, filterable; blocked sessions and head blockers
+  highlighted; Details, Kill Process with confirmation), Resource Waits,
+  Data File I/O and Recent Expensive Queries (sortable; *Show Execution
+  Plan* opens the graphical plan, *Edit Query Text* opens a query window).
+  Refreshes every 1, 5, 10 or 30 seconds; pause/resume and refresh now.
+- **SQL Server Agent**: Jobs with status icons (running, failed, disabled);
+  *Start Job at Step…*, *Stop Job*, *Enable/Disable*, *View History*
+  (runs with their step rows and messages), *Delete*, *Properties* and
+  *New Job…* (General, Steps with add/edit/reorder and success/failure
+  actions, Schedules: one time, daily, weekly, monthly, at Agent start, when
+  idle, repeating during the day). *Job Activity Monitor* lists every job's
+  status, last outcome and next run.
+- **Query Store** (under each database): *Properties* (operation mode,
+  capture mode, size, stale threshold, interval); *Top Resource Consuming
+  Queries* (metric, total/avg/max, period; bar chart and grid) and
+  *Regressed Queries* (recent vs. history window). Selecting a query shows
+  its plans (chart, grid, graphical plan) with *Force Plan* / *Unforce
+  Plan*.
+- **Extended Events** (Management → Extended Events → Sessions): *New
+  Session…* (templates, events, filters on database, duration, session id
+  and SQL text; start now and watch live), *Start/Stop Session*, *Delete*,
+  and *Watch Live Data*: a live grid polled every second with stop/resume
+  data feed, clear, filter and a details pane for the selected event.
+
 ## Keyboard shortcuts
 
 On macOS, Cmd works wherever Ctrl is listed.
@@ -216,6 +272,8 @@ lib/
   src/workspace/             Workspace state (servers, documents) — Riverpod
   src/object_explorer/       Tree controller, catalog loader, context menu, panel
   src/scripting/             ScriptingService (sqlserver_scripting), Generate Scripts wizard
+  src/admin/                 AdminService (sqlserver_admin), admin dialogs, Activity Monitor,
+                             Agent, Query Store and Extended Events documents, charts
   src/edit_data/             Edit Top 200 Rows controller and grid
   src/designer/              Table designer controller, view, dialogs, type parsing
   src/query/                 Query tab controller, T-SQL editor, tab view
@@ -238,7 +296,10 @@ faked the same way, so no test opens a browser or reaches the network.
 Scripting goes through `ScriptingService` (`scriptingServiceProvider`);
 tests use `test/support/fake_scripting.dart`, which fakes catalog reads and
 uses the real package for pure parts (actions per type, table diffs, row
-DML).
+DML). Administration goes through `AdminService` (`adminServiceProvider`);
+`test/support/fake_admin.dart` fakes its readers (capabilities, history,
+logins, Activity Monitor samples, jobs, Query Store, XE events) and keeps
+the package's script builders, so tests check the exact T-SQL.
 
 ## Tests
 
@@ -259,6 +320,13 @@ MSSQL_TEST_PASSWORD='Dev_Passw0rd!' flutter test test/live_server_test.dart
 failing change that must roll back), creates a table and generates scripts
 in a scratch database through the real `sqlserver_scripting` package; it is
 skipped the same way.
+
+`test/live_phase5_test.dart` backs up and restores a scratch database as a
+copy, creates and alters a login, user, role and permissions, samples
+Activity Monitor, creates/runs/edits/deletes an Agent job (skipped if Agent
+isn't running), drives the Query Store reports including force/unforce,
+and runs an Extended Events session with live data; it is skipped the same
+way.
 
 `MSSQL_TEST_ENCRYPT` can be set to `optional`, `mandatory` (the default) or
 `strict`.

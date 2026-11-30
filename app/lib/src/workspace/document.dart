@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import 'connected_server.dart';
 
@@ -24,4 +24,20 @@ abstract interface class WorkspaceDocument implements Listenable {
   bool get isBusy;
 
   void dispose();
+}
+
+/// A self-rendering tool document: Activity Monitor, Job Activity Monitor,
+/// Query Store reports, Extended Events live data.
+abstract interface class ToolDocument implements WorkspaceDocument {
+  /// Identifies the tool on its server, so opening it again activates the
+  /// existing tab (e.g. `activity`, `qs:top:SalesDb`).
+  String get toolKey;
+
+  /// Tab icon.
+  IconData get icon;
+
+  /// Starts loading/polling after the tab opens.
+  void start();
+
+  Widget buildView(BuildContext context);
 }

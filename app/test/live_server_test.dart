@@ -134,8 +134,11 @@ USE master;''');
     );
 
     final security = await children(find(top, 'Security'));
-    final logins = await children(security.single);
+    expect(security.map((n) => n.label), ['Logins', 'Server Roles']);
+    final logins = await children(find(security, 'Logins'));
     expect(logins.map((n) => n.name), contains('sa'));
+    final roles = await children(find(security, 'Server Roles'));
+    expect(roles.map((n) => n.name), contains('sysadmin'));
   }, skip: skip);
 
   test('scripts objects', () async {
