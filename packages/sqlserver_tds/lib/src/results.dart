@@ -143,6 +143,51 @@ class BatchResult {
   }
 }
 
+/// Client statistics for one request, as in SSMS's "Include Client
+/// Statistics" (see [SqlConnection.lastRequestStatistics]).
+class RequestStatistics {
+  const RequestStatistics({
+    required this.selectStatements,
+    required this.rowsReturned,
+    required this.dmlStatements,
+    required this.rowsAffected,
+    required this.transactions,
+    required this.serverRoundtrips,
+    required this.packetsSent,
+    required this.packetsReceived,
+    required this.bytesSent,
+    required this.bytesReceived,
+    required this.totalExecutionTime,
+    required this.waitTimeOnServerReplies,
+  });
+
+  /// Number of SELECT statements and the rows they returned.
+  final int selectStatements;
+  final int rowsReturned;
+
+  /// Number of INSERT, UPDATE and DELETE statements and rows they affected.
+  final int dmlStatements;
+  final int rowsAffected;
+
+  /// Transactions started during the request.
+  final int transactions;
+  final int serverRoundtrips;
+  final int packetsSent;
+  final int packetsReceived;
+  final int bytesSent;
+  final int bytesReceived;
+
+  /// From sending the request to receiving the end of the response.
+  final Duration totalExecutionTime;
+
+  /// From sending the request to the first response packet.
+  final Duration waitTimeOnServerReplies;
+
+  /// Time spent processing the response on the client side.
+  Duration get clientProcessingTime =>
+      totalExecutionTime - waitTimeOnServerReplies;
+}
+
 /// Events streamed by [SqlConnection.execute], in server order.
 sealed class QueryEvent {
   const QueryEvent();

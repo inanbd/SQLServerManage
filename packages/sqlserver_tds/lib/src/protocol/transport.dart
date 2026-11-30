@@ -76,6 +76,12 @@ class TdsTransport {
   /// Negotiated packet size; updated after login.
   int packetSize = 4096;
 
+  /// Traffic counters (TDS packets, headers included), for statistics.
+  int bytesSent = 0;
+  int bytesReceived = 0;
+  int packetsSent = 0;
+  int packetsReceived = 0;
+
   static const _highWater = 64;
   static const _lowWater = 8;
 
@@ -159,6 +165,8 @@ class TdsTransport {
       await _waiter!.future;
     }
     final packet = _queue.removeFirst();
+    packetsReceived++;
+    bytesReceived += packet.payload.length + packetHeaderLength;
     if (_paused && _queue.length <= _lowWater) {
       _paused = false;
       _sourceSub.resume();
@@ -193,6 +201,10 @@ class TdsTransport {
     }
     final packets =
         encodeMessage(type, payload, packetSize, extraStatus: extraStatus);
+    packetsSent += packets.length;
+    for (final p in packets) {
+      bytesSent += p.length;
+    }
     if (_tls == null) {
       final b = BytesBuilder(copy: false);
       packets.forEach(b.add);

@@ -74,6 +74,9 @@ abstract class SqlConnection {
   /// Whether a request is currently running.
   bool get isBusy;
 
+  /// Client statistics of the most recently completed request.
+  RequestStatistics? get lastRequestStatistics;
+
   bool get isOpen;
 
   /// Completes when the connection closes for any reason.
@@ -149,6 +152,13 @@ class _TdsConnection implements SqlConnection {
   static final _defaultCollation =
       Uint8List.fromList([0x09, 0x04, 0xD0, 0x00, 0x34]);
   bool _inTransaction = false;
+  int _transactionsStarted = 0;
+
+  // DONE CurCmd values (MS-TDS 2.2.7.6).
+  static const _curCmdSelect = 0xC1;
+  static const _curCmdInsert = 0xC3;
+  static const _curCmdDelete = 0xC4;
+  static const _curCmdUpdate = 0xC5;
   _Request? _active;
   Future<void> _queueTail = Future.value();
   bool _closing = false;
@@ -164,6 +174,9 @@ class _TdsConnection implements SqlConnection {
 
   @override
   bool get isBusy => _active != null;
+
+  @override
+  RequestStatistics? lastRequestStatistics;
 
   @override
   bool get isOpen => !_transport.isClosed;
@@ -510,6 +523,14 @@ class _TdsConnection implements SqlConnection {
 
     _active = request;
     _parser.reset();
+    // Client statistics.
+    final t = _transport;
+    final bytesSent0 = t.bytesSent, bytesReceived0 = t.bytesReceived;
+    final packetsSent0 = t.packetsSent, packetsReceived0 = t.packetsReceived;
+    final clock = Stopwatch()..start();
+    Duration? firstReply;
+    var selects = 0, rowsReturned = 0, dml = 0, rowsAffected = 0;
+    final transactions0 = _transactionsStarted;
     final pendingRows = <List<Object?>>[];
     void flushRows() {
       if (pendingRows.isEmpty) return;
@@ -521,8 +542,19 @@ class _TdsConnection implements SqlConnection {
       await _transport.send(packetType, payload());
       while (true) {
         final packet = await _transport.readPacket();
+        firstReply ??= clock.elapsed;
         _parser.add(packet.payload);
         for (final token in _parser.parse()) {
+          if (token is DoneToken && token.hasCount) {
+            switch (token.curCmd) {
+              case _curCmdSelect:
+                selects++;
+                rowsReturned += token.rowCount;
+              case _curCmdInsert || _curCmdDelete || _curCmdUpdate:
+                dml++;
+                rowsAffected += token.rowCount;
+            }
+          }
           if (request.attentionSent && !request.attentionAcked) {
             if (token is DoneToken && token.isAttentionAck) {
               request.attentionAcked = true;
@@ -579,6 +611,21 @@ class _TdsConnection implements SqlConnection {
         await _transport.close();
       }
     } finally {
+      final elapsed = clock.elapsed;
+      lastRequestStatistics = RequestStatistics(
+        selectStatements: selects,
+        rowsReturned: rowsReturned,
+        dmlStatements: dml,
+        rowsAffected: rowsAffected,
+        transactions: _transactionsStarted - transactions0,
+        serverRoundtrips: 1,
+        packetsSent: t.packetsSent - packetsSent0,
+        packetsReceived: t.packetsReceived - packetsReceived0,
+        bytesSent: t.bytesSent - bytesSent0,
+        bytesReceived: t.bytesReceived - bytesReceived0,
+        totalExecutionTime: elapsed,
+        waitTimeOnServerReplies: firstReply ?? elapsed,
+      );
       _active = null;
       if (!request.cancelled.isCompleted) request.cancelled.complete();
       await controller.close();
@@ -594,6 +641,7 @@ class _TdsConnection implements SqlConnection {
         _database = token.newValue as String;
         request?.emit(DatabaseChanged(_database, previous));
       case EnvChangeType.beginTransaction:
+        _transactionsStarted++;
         final value = token.newValue as Uint8List;
         if (value.length == 8) _transactionDescriptor = value;
         _inTransaction = true;

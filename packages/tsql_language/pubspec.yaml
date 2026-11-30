@@ -1,0 +1,16 @@
+name: tsql_language
+description: >-
+  T-SQL language services in pure Dart: lexer, schema-aware completion,
+  formatter, SQLCMD preprocessor and showplan XML parser.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  xml: ^7.1.0
+
+dev_dependencies:
+  lints: ^5.1.0
+  test: ^1.25.0
