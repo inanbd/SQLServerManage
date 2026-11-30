@@ -6,7 +6,7 @@
 |---|---|
 | Platforms | Desktop (Windows, macOS, Linux) first; mobile (iOS, Android) with an adaptive layout; web deferred |
 | Connectivity | Pure-Dart TDS driver, no native drivers or companion service |
-| Web | Deferred. Planned: a Dart relay that hosts the same driver, reached over WebSocket |
+| Web | Deferred and not on the current roadmap. If it returns, a Dart relay would host the same driver, reached over WebSocket |
 | Authentication | SQL Server auth, Microsoft Entra ID, Windows NTLM, Windows integrated |
 | Server targets | SQL Server 2016–2019, SQL Server 2022+, Azure SQL Database / Managed Instance |
 | Feature scope | Object Explorer, query editor + results, data and schema editing, admin and performance |
@@ -137,8 +137,3 @@ file dialogs, and Windows/macOS/mobile builds. Known behaviour: dropping a
 role that still has members fails with error 15144, as in SSMS; a new job's
 next run time stays empty until Agent refreshes its schedule cache (about
 20 minutes).
-
-## Phase 6: web
-
-- [ ] `sqlserver_tds` relay server (Dart) with authentication and connection pooling
-- [ ] WebSocket session protocol; web build of the app
