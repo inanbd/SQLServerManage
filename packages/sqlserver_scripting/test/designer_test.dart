@@ -266,4 +266,29 @@ void main() {
     final change = diffTables(original, original);
     expect(change.isEmpty, isTrue, reason: change.statements.join('\n'));
   }, skip: skipReason);
+
+  test(
+      'renaming a column used by a computed column, a check and a filtered '
+      'index rewrites them (rebuild)', () async {
+    await db.query(
+        'ALTER TABLE dbo.Product ADD Label AS (CONCAT([Code], N\'-\', [Name]));'
+        ' ALTER TABLE dbo.Product ADD CONSTRAINT CK_Product_Code CHECK ([Code] <> \'\');'
+        ' CREATE INDEX IX_Product_Coded ON dbo.Product (Price) WHERE ([Code] IS NOT NULL);');
+    final original = await reader.readTable('dbo', 'Product');
+    final updated = original.copyWith(columns: [
+      for (final c in original.columns)
+        c.name == 'Code' ? c.copyWith(name: 'Sku') : c,
+    ]);
+    final change = diffTables(original, updated);
+    expect(change.requiresRebuild, isTrue);
+    await apply(db, change);
+    final back = await reader.readTable('dbo', 'Product');
+    expect(back.column('Sku'), isNotNull);
+    expect(back.column('Label')!.computedExpression, contains('[Sku]'));
+    expect(back.checkConstraints.single.definition, contains('[Sku]'));
+    expect(back.indexes.firstWhere((i) => i.name == 'IX_Product_Coded').filter,
+        contains('[Sku]'));
+    final rows = await db.query('SELECT Label FROM dbo.Product ORDER BY Id');
+    expect(rows.first.rows.first.single, 'A1-Alpha');
+  }, skip: skipReason);
 }

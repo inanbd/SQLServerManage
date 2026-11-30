@@ -75,7 +75,94 @@ TableChangeScript diffTables(
       warnings: const [],
     );
   }
-  return _Differ(original, updated).run();
+  return _Differ(original, _followRenames(original, updated)).run();
+}
+
+/// Rewrites `[old]` to `[new]` in computed columns, check constraints and
+/// index filters of [u] for every renamed column, so expressions keep
+/// pointing at the same column.
+TableDefinition _followRenames(TableDefinition o, TableDefinition u) {
+  final renames = <String, String>{};
+  for (final c in u.columns) {
+    final old = c.originalName;
+    if (old != null &&
+        old != c.name &&
+        o.column(old) != null &&
+        u.column(old) == null) {
+      renames[old] = c.name;
+    }
+  }
+  if (renames.isEmpty) return u;
+  String rewrite(String expression) {
+    var e = expression;
+    renames.forEach((from, to) {
+      e = e.replaceAllMapped(
+          RegExp(RegExp.escape(quoteIdentifier(from)), caseSensitive: false),
+          (_) => quoteIdentifier(to));
+    });
+    return e;
+  }
+
+  String col(String name) {
+    for (final e in renames.entries) {
+      if (e.key.toLowerCase() == name.toLowerCase()) return e.value;
+    }
+    return name;
+  }
+
+  List<IndexColumn> cols(List<IndexColumn> list) => [
+        for (final c in list)
+          IndexColumn(col(c.name), descending: c.descending),
+      ];
+  KeyConstraint key(KeyConstraint k) => KeyConstraint(
+      name: k.name,
+      columns: cols(k.columns),
+      isPrimaryKey: k.isPrimaryKey,
+      isClustered: k.isClustered);
+
+  return u.copyWith(
+    columns: [
+      for (final c in u.columns)
+        c.computedExpression == null
+            ? c
+            : c.copyWith(computedExpression: rewrite(c.computedExpression!)),
+    ],
+    primaryKey: u.primaryKey == null ? null : key(u.primaryKey!),
+    uniqueConstraints: [for (final k in u.uniqueConstraints) key(k)],
+    foreignKeys: [
+      for (final f in u.foreignKeys)
+        ForeignKeyDefinition(
+          name: f.name,
+          columns: [for (final c in f.columns) col(c)],
+          referencedSchema: f.referencedSchema,
+          referencedTable: f.referencedTable,
+          referencedColumns: f.referencedColumns,
+          onDelete: f.onDelete,
+          onUpdate: f.onUpdate,
+          isDisabled: f.isDisabled,
+          isNotTrusted: f.isNotTrusted,
+        ),
+    ],
+    checkConstraints: [
+      for (final c in u.checkConstraints)
+        CheckConstraintDefinition(
+            name: c.name,
+            definition: rewrite(c.definition),
+            isDisabled: c.isDisabled),
+    ],
+    indexes: [
+      for (final i in u.indexes)
+        IndexDefinition(
+          name: i.name,
+          keyColumns: cols(i.keyColumns),
+          includedColumns: [for (final c in i.includedColumns) col(c)],
+          isUnique: i.isUnique,
+          isClustered: i.isClustered,
+          isColumnstore: i.isColumnstore,
+          filter: i.filter == null ? null : rewrite(i.filter!),
+        ),
+    ],
+  );
 }
 
 /// CREATE TABLE plus constraints, indexes, triggers and descriptions, as
@@ -186,6 +273,19 @@ class _Differ {
         seenNew = true;
       } else if (seenNew) {
         return 'a column was inserted before existing columns';
+      }
+    }
+    // SQL Server refuses to rename a column a computed column depends on.
+    for (final c in u.columns) {
+      final old = _old(c);
+      if (old == null || old.name == c.name) continue;
+      for (final computed in o.columns) {
+        final expr = computed.computedExpression?.toLowerCase();
+        if (expr != null &&
+            expr.contains(quoteIdentifier(old.name).toLowerCase())) {
+          return 'renamed column ${old.name} is used by computed column '
+              '${computed.name}';
+        }
       }
     }
     for (final c in u.columns) {
