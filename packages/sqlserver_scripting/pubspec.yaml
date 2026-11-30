@@ -1,0 +1,20 @@
+name: sqlserver_scripting
+description: >-
+  SQL Server object scripting in pure Dart: catalog readers, CREATE/ALTER/
+  DROP scripts, table designer change scripts, row-edit DML and data
+  scripting.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  sqlserver_tds:
+    path: ../sqlserver_tds
+  tsql_language:
+    path: ../tsql_language
+
+dev_dependencies:
+  lints: ^5.1.0
+  test: ^1.25.0
