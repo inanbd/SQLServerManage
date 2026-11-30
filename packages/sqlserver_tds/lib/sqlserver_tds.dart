@@ -17,6 +17,7 @@ export 'src/connection.dart' show SqlConnection, ServerInfo;
 export 'src/exceptions.dart';
 export 'src/options.dart';
 export 'src/results.dart';
+export 'src/runner.dart';
 export 'src/server_name.dart' show ServerAddress;
 export 'src/sql_text.dart';
 export 'src/values.dart';

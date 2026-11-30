@@ -1,4 +1,4 @@
-import 'package:sqlserver_tds/sqlserver_tds.dart' show quoteIdentifier;
+import 'package:sqlserver_tds/sqlserver_tds.dart' show SqlRunner, quoteIdentifier;
 
 import 'literals.dart';
 import 'model.dart';

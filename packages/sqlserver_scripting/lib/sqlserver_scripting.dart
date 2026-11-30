@@ -9,6 +9,8 @@
 /// * [sqlLiteral]: T-SQL literals for any value
 library;
 
+export 'package:sqlserver_tds/sqlserver_tds.dart' show SqlRunner;
+
 export 'src/designer.dart';
 export 'src/generate.dart';
 export 'src/literals.dart';

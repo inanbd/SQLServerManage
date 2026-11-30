@@ -2,12 +2,6 @@ import 'package:sqlserver_tds/sqlserver_tds.dart';
 
 import 'model.dart';
 
-/// Runs one (optionally parameterized) batch and returns its results.
-/// Adapt a [SqlConnection] with `(sql, {parameters}) =>
-/// conn.query(sql, parameters: parameters)`.
-typedef SqlRunner = Future<BatchResult> Function(String sql,
-    {Map<String, Object?>? parameters});
-
 /// Reads object definitions from the catalog views of the current
 /// database. Works on SQL Server 2016+ and Azure SQL Database.
 class SchemaReader {
