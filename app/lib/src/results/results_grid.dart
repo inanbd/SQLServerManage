@@ -12,9 +12,21 @@ import 'value_format.dart';
 /// pinned row-number column, NULLs in muted italics, rectangular cell
 /// selection and Ctrl+C copy (tab-separated).
 class ResultsGrid extends StatefulWidget {
-  const ResultsGrid({super.key, required this.data});
+  const ResultsGrid({
+    super.key,
+    required this.data,
+    this.onExport,
+    this.maxCellChars = ValueFormat.maxCellChars,
+  });
 
   final ResultSetBuffer data;
+
+  /// "Save Results As…" / "Copy as INSERT statements" from the context
+  /// menu; [format] is `csv`, `tsv`, `json` or `insert`.
+  final void Function(ResultSetBuffer data, String format)? onExport;
+
+  /// Characters shown per cell (Query Options).
+  final int maxCellChars;
 
   @override
   State<ResultsGrid> createState() => ResultsGridState();
@@ -105,6 +117,10 @@ class ResultsGridState extends State<ResultsGrid> {
         width('${math.max(widget.data.totalRows, 999)}', cellStyle) + 18;
     painter.dispose();
   }
+
+  String _clip(String text) => text.length > widget.maxCellChars
+      ? text.substring(0, widget.maxCellChars)
+      : text;
 
   String _headerText(int c) => widget.data.columns[c].name.isEmpty
       ? '(No column name)'
@@ -205,14 +221,41 @@ class ResultsGridState extends State<ResultsGrid> {
         position & const Size(1, 1),
         Offset.zero & overlay.size,
       ),
-      items: const [
-        PopupMenuItem(value: 'copy', height: 32, child: Text('Copy')),
-        PopupMenuItem(
+      items: [
+        const PopupMenuItem(value: 'copy', height: 32, child: Text('Copy')),
+        const PopupMenuItem(
           value: 'copyHeaders',
           height: 32,
           child: Text('Copy with Headers'),
         ),
-        PopupMenuItem(value: 'all', height: 32, child: Text('Select All')),
+        const PopupMenuItem(
+          value: 'all',
+          height: 32,
+          child: Text('Select All'),
+        ),
+        if (widget.onExport != null) ...const [
+          PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'csv',
+            height: 32,
+            child: Text('Save Results As CSV…'),
+          ),
+          PopupMenuItem(
+            value: 'tsv',
+            height: 32,
+            child: Text('Save Results As Tab-separated…'),
+          ),
+          PopupMenuItem(
+            value: 'json',
+            height: 32,
+            child: Text('Save Results As JSON…'),
+          ),
+          PopupMenuItem(
+            value: 'insert',
+            height: 32,
+            child: Text('Copy as INSERT Statements'),
+          ),
+        ],
       ],
     );
     switch (choice) {
@@ -222,6 +265,8 @@ class ResultsGridState extends State<ResultsGrid> {
         await copySelection(withHeaders: true);
       case 'all':
         selectAll();
+      case 'csv' || 'tsv' || 'json' || 'insert':
+        widget.onExport?.call(widget.data, choice!);
     }
   }
 
@@ -338,7 +383,7 @@ class ResultsGridState extends State<ResultsGrid> {
             },
             child: cell(
               Text(
-                ValueFormat.cell(value),
+                _clip(ValueFormat.cell(value)),
                 style: value == null ? nullStyle : mono,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

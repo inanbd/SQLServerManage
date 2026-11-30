@@ -6,6 +6,7 @@ import 'package:sqlserver_manage/src/connection/connection_profile.dart';
 import 'package:sqlserver_manage/src/connection/recent_connections.dart';
 import 'package:sqlserver_manage/src/auth/entra_auth.dart';
 import 'package:sqlserver_manage/src/data/providers.dart';
+import 'package:sqlserver_manage/src/files/file_service.dart';
 import 'package:sqlserver_manage/src/platform/host_platform.dart';
 import 'package:sqlserver_manage/src/registered_servers/registered_servers_store.dart';
 import 'package:sqlserver_manage/src/security/secret_store.dart';
@@ -14,6 +15,7 @@ import 'package:sqlserver_manage/src/workspace/connected_server.dart';
 import 'package:sqlserver_manage/src/workspace/workspace.dart';
 
 import 'fake_entra.dart';
+import 'fake_files.dart';
 import 'fake_session.dart';
 
 /// Pumps the whole app with a fake session factory and in-memory storage.
@@ -26,6 +28,7 @@ Future<ProviderContainer> pumpApp(
   EntraAuthenticator? entra,
   HostPlatform platform = HostPlatform.linux,
   List<Uri>? openedUrls,
+  FakeFileService? files,
   Size size = const Size(1400, 900),
 }) async {
   tester.view.physicalSize = size;
@@ -47,6 +50,7 @@ Future<ProviderContainer> pumpApp(
           entra ?? FakeEntraAuthenticator(),
         ),
         hostPlatformProvider.overrideWithValue(platform),
+        fileServiceProvider.overrideWithValue(files ?? FakeFileService()),
         browserLauncherProvider.overrideWithValue(
           (uri) async => openedUrls?.add(uri),
         ),

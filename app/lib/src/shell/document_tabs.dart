@@ -76,14 +76,14 @@ class _DocumentTab extends ConsumerWidget {
       listenable: tab,
       builder: (context, _) {
         final title =
-            '${tab.title} - ${tab.server.profile.server}.${tab.database}'
+            '${tab.displayTitle} - ${tab.server.profile.server}.${tab.database}'
             ' (${tab.server.loginName})';
         return Tooltip(
           message: title,
           waitDuration: const Duration(milliseconds: 700),
           child: InkWell(
             onTap: () => notifier.activate(tab.id),
-            onTertiaryTapUp: (_) => notifier.closeTab(tab.id),
+            onTertiaryTapUp: (_) => closeTabCommand(context, ref, tab),
             child: Container(
               padding: const EdgeInsets.only(left: 10, right: 2),
               decoration: BoxDecoration(
@@ -108,7 +108,8 @@ class _DocumentTab extends ConsumerWidget {
                       ),
                     ),
                   Text(
-                    tab.title,
+                    tab.displayTitle,
+                    key: Key('tab.title.${tab.id}'),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: active ? FontWeight.w600 : FontWeight.normal,
@@ -119,7 +120,7 @@ class _DocumentTab extends ConsumerWidget {
                     iconSize: 14,
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.close),
-                    onPressed: () => notifier.closeTab(tab.id),
+                    onPressed: () => closeTabCommand(context, ref, tab),
                   ),
                 ],
               ),

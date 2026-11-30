@@ -214,4 +214,88 @@ SELECT * FROM dbo.DoesNotExist;''');
     expect(error.text, startsWith('Msg 208, Level 16, State 1, Line 8'));
     expect(error.line, 8);
   }, skip: skip);
+
+  QueryTabController liveTab() {
+    final tab = QueryTabController(
+      id: 'q2',
+      title: 'SQLQuery2.sql',
+      server: ConnectedServer(
+        id: 's1',
+        profile: profile,
+        options: options,
+        explorerSession: session,
+      ),
+      sessionFactory: const TdsSessionFactory(),
+      database: db,
+    );
+    addTearDown(tab.dispose);
+    return tab;
+  }
+
+  test('estimated and actual plans from the real server', () async {
+    final tab = liveTab();
+    const sql =
+        'SELECT c.Name, COUNT(*) FROM dbo.Customers AS c '
+        'JOIN dbo.Orders AS o ON o.CustomerId = c.Id GROUP BY c.Name;';
+    await tab.run(sql, estimatedPlan: true);
+    expect(tab.status, ExecutionStatus.succeeded);
+    expect(tab.resultSets, isEmpty);
+    expect(tab.plans, hasLength(1));
+    final estimated = tab.plans.single.plan!;
+    expect(estimated.isActual, isFalse);
+    expect(estimated.statements.single.root, isNotNull);
+    expect(tab.view, ResultsView.plan);
+
+    tab.toggleActualPlan();
+    await tab.run(sql);
+    expect(tab.resultSets, hasLength(1));
+    expect(tab.plans, hasLength(1));
+    expect(tab.plans.single.plan!.isActual, isTrue);
+    // Compute Scalar roots carry no runtime counters; scans/joins do.
+    expect(
+      tab.plans.single.plan!.statements.single.root!.descendantsAndSelf.any(
+        (n) => n.actualRows != null,
+      ),
+      isTrue,
+    );
+    // The session is back to normal execution afterwards.
+    tab.toggleActualPlan();
+    await tab.run('SELECT 1 AS x;');
+    expect(tab.plans, isEmpty);
+    expect(tab.resultSets.single.rows.single, [1]);
+  }, skip: skip);
+
+  test('IntelliSense metadata, options and client statistics', () async {
+    final tab = liveTab();
+    await tab.loadIntelliSense();
+    final snapshot = tab.schemaSnapshot;
+    expect(snapshot.databases, contains(db));
+    final customers = snapshot
+        .objectsIn(db)
+        .firstWhere((o) => o.name == 'Customers');
+    expect(customers.columns.map((c) => c.name), contains('Email'));
+    expect(
+      customers.columns.firstWhere((c) => c.name == 'Name').type,
+      'nvarchar(100)',
+    );
+    expect(snapshot.objectsIn(db).any((o) => o.schema == 'sys'), isTrue);
+
+    tab.setOptions(tab.options.copyWith(nocount: true));
+    tab.toggleClientStatistics();
+    await tab.run('SELECT @@OPTIONS & 512 AS nocount;\nGO\nSELECT 2;');
+    expect(tab.resultSets.first.rows.single.single, 512);
+    expect(tab.messages.where((m) => m.text.contains('affected')), isEmpty);
+    final trial = tab.trials.single;
+    expect(trial.selectStatements, greaterThanOrEqualTo(0));
+    expect(trial.bytesReceived, greaterThan(0));
+    expect(trial.packetsSent, greaterThanOrEqualTo(2));
+    expect(trial.totalExecutionTime, greaterThan(Duration.zero));
+  }, skip: skip);
+
+  test('SQLCMD mode against the real server', () async {
+    final tab = liveTab();
+    tab.toggleSqlcmdMode();
+    await tab.run(":setvar Who world\nSELECT N'hello \$(Who)' AS greeting;");
+    expect(tab.resultSets.single.rows.single.single, 'hello world');
+  }, skip: skip);
 }

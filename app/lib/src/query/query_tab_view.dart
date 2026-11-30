@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:re_editor/re_editor.dart';
+
+import '../editor/editor_commands.dart';
 
 import '../results/results_pane.dart';
 import '../widgets/split_view.dart';
@@ -17,8 +18,6 @@ class QueryTabView extends StatefulWidget {
 }
 
 class _QueryTabViewState extends State<QueryTabView> {
-  final _editorFocus = FocusNode(debugLabel: 'SqlEditor');
-
   @override
   void initState() {
     super.initState();
@@ -38,17 +37,13 @@ class _QueryTabViewState extends State<QueryTabView> {
     if (widget.controller.revealLine == _revealLine) {
       widget.controller.revealLine = null;
     }
-    _editorFocus.dispose();
     super.dispose();
   }
 
   /// Moves the caret to a 1-based line (from a double-clicked error).
   void _revealLine(int line) {
-    final editor = widget.controller.editor;
-    final index = (line - 1).clamp(0, editor.lineCount - 1);
-    editor.selection = CodeLineSelection.collapsed(index: index, offset: 0);
-    editor.makeCursorCenterIfInvisible();
-    _editorFocus.requestFocus();
+    EditorCommands.goToLine(widget.controller.editor, line);
+    widget.controller.editorFocus.requestFocus();
   }
 
   @override
@@ -60,7 +55,9 @@ class _QueryTabViewState extends State<QueryTabView> {
       minSecond: 80,
       first: SqlEditor(
         controller: widget.controller.editor,
-        focusNode: _editorFocus,
+        findController: widget.controller.find,
+        completion: widget.controller.completion,
+        focusNode: widget.controller.editorFocus,
       ),
       second: ResultsPane(controller: widget.controller),
     );

@@ -46,6 +46,9 @@ dependencies:
   url_launcher: ^6.3.3
   sqlserver_entra:
     path: ../packages/sqlserver_entra
+  tsql_language:
+    path: ../packages/tsql_language
+  file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:

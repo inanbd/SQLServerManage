@@ -20,11 +20,19 @@ abstract class DatabaseSession {
   /// Completes when the session closes for any reason.
   Future<void> get done;
 
-  /// Streams the results of one batch (no `GO` separators).
-  Stream<QueryEvent> execute(String sql);
+  /// Streams the results of one batch (no `GO` separators). With
+  /// [parameters] the batch runs through `sp_executesql`.
+  Stream<QueryEvent> execute(String sql, {Map<String, Object?>? parameters});
 
   /// Runs one batch and collects its results.
-  Future<BatchResult> query(String sql, {bool throwOnError = true});
+  Future<BatchResult> query(
+    String sql, {
+    Map<String, Object?>? parameters,
+    bool throwOnError = true,
+  });
+
+  /// Client statistics of the most recently completed request.
+  RequestStatistics? get lastRequestStatistics;
 
   /// Cancels the running request, if any.
   Future<void> cancel();
@@ -70,11 +78,23 @@ class TdsDatabaseSession implements DatabaseSession {
   Future<void> get done => _connection.done;
 
   @override
-  Stream<QueryEvent> execute(String sql) => _connection.execute(sql);
+  Stream<QueryEvent> execute(String sql, {Map<String, Object?>? parameters}) =>
+      _connection.execute(sql, parameters: parameters);
 
   @override
-  Future<BatchResult> query(String sql, {bool throwOnError = true}) =>
-      _connection.query(sql, throwOnError: throwOnError);
+  Future<BatchResult> query(
+    String sql, {
+    Map<String, Object?>? parameters,
+    bool throwOnError = true,
+  }) => _connection.query(
+    sql,
+    parameters: parameters,
+    throwOnError: throwOnError,
+  );
+
+  @override
+  RequestStatistics? get lastRequestStatistics =>
+      _connection.lastRequestStatistics;
 
   @override
   Future<void> cancel() => _connection.cancel();

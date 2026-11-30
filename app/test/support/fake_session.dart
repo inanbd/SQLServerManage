@@ -40,6 +40,28 @@ class FakeDatabaseSession implements DatabaseSession {
 
   final FakeResponder responder;
   final List<String> executed = [];
+
+  /// Parameters passed with each executed batch (null for plain batches).
+  final List<Map<String, Object?>?> executedParameters = [];
+
+  /// Statistics reported for every request.
+  RequestStatistics statistics = const RequestStatistics(
+    selectStatements: 1,
+    rowsReturned: 2,
+    dmlStatements: 0,
+    rowsAffected: 0,
+    transactions: 0,
+    serverRoundtrips: 1,
+    packetsSent: 1,
+    packetsReceived: 2,
+    bytesSent: 120,
+    bytesReceived: 640,
+    totalExecutionTime: Duration(milliseconds: 12),
+    waitTimeOnServerReplies: Duration(milliseconds: 9),
+  );
+
+  @override
+  RequestStatistics? lastRequestStatistics;
   final _done = Completer<void>();
   bool _busy = false;
   bool cancelRequested = false;
@@ -68,8 +90,12 @@ class FakeDatabaseSession implements DatabaseSession {
   Future<void> get done => _done.future;
 
   @override
-  Stream<QueryEvent> execute(String sql) async* {
+  Stream<QueryEvent> execute(
+    String sql, {
+    Map<String, Object?>? parameters,
+  }) async* {
     executed.add(sql);
+    executedParameters.add(parameters);
     _busy = true;
     try {
       final use = RegExp(
@@ -96,15 +122,20 @@ class FakeDatabaseSession implements DatabaseSession {
       }
     } finally {
       _busy = false;
+      lastRequestStatistics = statistics;
     }
   }
 
   @override
-  Future<BatchResult> query(String sql, {bool throwOnError = true}) async {
+  Future<BatchResult> query(
+    String sql, {
+    Map<String, Object?>? parameters,
+    bool throwOnError = true,
+  }) async {
     final sets = <ResultSet>[];
     final messages = <SqlMessage>[];
     final counts = <int>[];
-    await for (final e in execute(sql)) {
+    await for (final e in execute(sql, parameters: parameters)) {
       switch (e) {
         case ResultSetStarted(:final columns):
           sets.add(ResultSet(columns));

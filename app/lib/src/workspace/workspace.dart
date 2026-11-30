@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
+import '../files/file_service.dart';
+import '../intellisense/schema_cache.dart';
 import '../query/query_tab_controller.dart';
 import 'connected_server.dart';
 
@@ -101,6 +103,7 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
     String? database,
     String text = '',
     bool execute = false,
+    String? filePath,
   }) {
     final tab = QueryTabController(
       id: 'q$_nextQueryNumber',
@@ -109,6 +112,9 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
       sessionFactory: ref.read(sessionFactoryProvider),
       database: database,
       initialText: text,
+      filePath: filePath,
+      intelliSense: ref.read(intelliSenseCacheProvider),
+      fileService: ref.read(fileServiceProvider),
     );
     _set(state.copyWith(tabs: [...state.tabs, tab], activeTabId: tab.id));
     if (execute) {

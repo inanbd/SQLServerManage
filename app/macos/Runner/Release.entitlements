@@ -7,5 +7,7 @@
 	<!-- Outbound TCP to SQL Server (and UDP to SQL Browser). -->
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
 </dict>
 </plist>

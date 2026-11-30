@@ -70,12 +70,22 @@ own public client (redirect `http://localhost`) and set it under
 
 ## Phase 3: query experience
 
-- [ ] T-SQL-specific highlighting grammar (currently highlight.js generic SQL)
-- [ ] IntelliSense: schema-aware completion (tables, columns, procedures)
-- [ ] Results to text / to file (CSV, JSON), save and open `.sql` files
-- [ ] Estimated and actual graphical execution plans (showplan XML)
-- [ ] Client statistics, query options (SET options per tab), SQLCMD mode basics
-- [ ] Find/replace, go to line, comment/uncomment, formatting
+- [x] T-SQL highlighting from a real T-SQL lexer (`packages/tsql_language`)
+- [x] IntelliSense: schema-aware completion (tables, views, columns, aliases,
+      procedures, functions, databases, variables), metadata loaded lazily
+      per database
+- [x] Results to grid / text / file; export a result set as CSV, TSV or
+      JSON; open and save `.sql` files with dirty tracking
+- [x] Estimated and actual graphical execution plans with costs, actual vs
+      estimated rows, properties, missing-index hints; open/save `.sqlplan`
+- [x] Client statistics (last 10 trials + average), per-tab Query Options
+      (SET options, execution time-out), SQLCMD mode (`:setvar`, `$(var)`,
+      `:r`, `:on error`)
+- [x] Find/replace, go to line, comment/uncomment, format, upper/lower case
+
+Not yet exercised: the native file dialogs (tests use a fake file service),
+Windows/macOS/mobile builds, and keyboard navigation of the completion
+popup on Android/iOS (tap works).
 
 ## Phase 4: data and schema editing
 
