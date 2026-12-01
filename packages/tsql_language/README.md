@@ -1,7 +1,7 @@
 # tsql_language
 
 T-SQL language services in pure Dart, with no Flutter dependency and no
-database access. The SQLServerManage app uses them for its editor and
+database access. The QueryKite app uses them for its editor and
 execution plans.
 
 | API | What it does |

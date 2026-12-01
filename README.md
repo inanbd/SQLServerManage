@@ -1,9 +1,9 @@
-# SQLServerManage
+# QueryKite
 
-A Flutter take on SQL Server Management Studio: one app for Windows, macOS,
-Linux, Android and iOS. It talks to SQL Server through **a pure-Dart TDS
-driver**, so there are no ODBC drivers, native libraries or companion services
-to install.
+QueryKite is a Flutter take on SQL Server Management Studio: one app for
+Windows, macOS, Linux, Android and iOS. It talks to SQL Server through **a
+pure-Dart TDS driver**, so there are no ODBC drivers, native libraries or
+companion services to install.
 
 | Part | Path | Status |
 |---|---|---|
@@ -16,6 +16,11 @@ to install.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap and decisions](docs/ROADMAP.md)
+
+## Install on Android
+
+Download the APK from the [latest release](https://github.com/inanbd/SQLServerManage/releases/latest),
+open it on the phone and allow installing from that source when Android asks.
 
 ## Development
 
@@ -46,3 +51,6 @@ certificate** checked.
 ## Contributors
 
 See [AUTHORS](AUTHORS). Created by **inanbd**.
+
+SQL Server is a trademark of Microsoft. QueryKite is an independent project,
+not affiliated with or endorsed by Microsoft.

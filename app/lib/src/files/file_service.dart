@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// A file type offered in open/save dialogs.
 class FileTypeFilter {
@@ -32,7 +33,9 @@ abstract class FileService {
   /// Asks the user for a file to open; `null` when cancelled.
   Future<String?> pickOpenPath(List<FileTypeFilter> types);
 
-  /// Asks the user where to save; `null` when cancelled.
+  /// Asks the user where to save; `null` when cancelled. On Android and
+  /// iOS, which have no save dialog, returns a new file in the app's
+  /// Exports folder instead.
   Future<String?> pickSavePath(
     String suggestedName,
     List<FileTypeFilter> types,
@@ -58,9 +61,15 @@ class NativeFileService implements FileService {
       ),
   ];
 
+  static bool get _isMobile => Platform.isAndroid || Platform.isIOS;
+
   @override
   Future<String?> pickOpenPath(List<FileTypeFilter> types) async {
-    final file = await openFile(acceptedTypeGroups: _groups(types));
+    // Android filters by MIME type, and files like .sql are often stored
+    // with a generic one, so the picker would grey them out.
+    final file = await openFile(
+      acceptedTypeGroups: Platform.isAndroid ? const [] : _groups(types),
+    );
     return file?.path;
   }
 
@@ -69,11 +78,30 @@ class NativeFileService implements FileService {
     String suggestedName,
     List<FileTypeFilter> types,
   ) async {
+    if (_isMobile) {
+      final dir = Directory('${(await _mobileBaseDirectory()).path}/Exports');
+      await dir.create(recursive: true);
+      return uniqueFilePath(
+        dir.path,
+        suggestedName,
+        (p) => File(p).existsSync(),
+      );
+    }
     final location = await getSaveLocation(
       suggestedName: suggestedName,
       acceptedTypeGroups: _groups(types),
     );
     return location?.path;
+  }
+
+  /// Android: the app's folder on shared storage (`Android/data/<app>/files`),
+  /// reachable over USB. iOS: Documents, shown in the Files app.
+  static Future<Directory> _mobileBaseDirectory() async {
+    if (Platform.isAndroid) {
+      final external = await getExternalStorageDirectory();
+      if (external != null) return external;
+    }
+    return getApplicationDocumentsDirectory();
   }
 
   @override
@@ -103,6 +131,23 @@ class _IoWriter implements TextFileWriter {
     await _sink.flush();
     await _sink.close();
   }
+}
+
+/// `dir/name`, or `dir/name (2).ext`, `dir/name (3).ext`, ... when [exists]
+/// says the name is taken.
+String uniqueFilePath(
+  String dir,
+  String name,
+  bool Function(String path) exists,
+) {
+  final dot = name.lastIndexOf('.');
+  final stem = dot > 0 ? name.substring(0, dot) : name;
+  final ext = dot > 0 ? name.substring(dot) : '';
+  var candidate = '$dir/$name';
+  for (var n = 2; exists(candidate); n++) {
+    candidate = '$dir/$stem ($n)$ext';
+  }
+  return candidate;
 }
 
 /// File name without directories.

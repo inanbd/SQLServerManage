@@ -31,7 +31,7 @@ class ConnectionOptions {
     this.trustServerCertificate = false,
     this.hostNameInCertificate,
     this.connectTimeout = const Duration(seconds: 15),
-    this.applicationName = 'SQLServerManage',
+    this.applicationName = 'QueryKite',
     this.workstationId,
     this.packetSize = 8000,
     this.applicationIntent = ApplicationIntent.readWrite,

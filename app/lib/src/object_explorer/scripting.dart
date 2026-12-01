@@ -30,7 +30,7 @@ ORDER BY c.column_id;''');
             quoteIdentifier(columns.first),
             for (final c in columns.skip(1)) '      ,${quoteIdentifier(c)}',
           ].join('\n');
-    return '/****** Script for SelectTopNRows command from SQLServerManage ******/\n'
+    return '/****** Script for SelectTopNRows command from QueryKite ******/\n'
         'SELECT TOP ($top) $list\n'
         '  FROM ${_threePartName(node)}';
   }

@@ -1,4 +1,4 @@
-package com.elarasoft.sqlserver_manage
+package com.elarasoft.querykite
 
 import io.flutter.embedding.android.FlutterActivity
 

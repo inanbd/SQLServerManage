@@ -1,0 +1,18 @@
+# App icons for every platform: `dart run flutter_launcher_icons`.
+# Sources and how to regenerate them: tool/icon/generate_icon.py.
+flutter_launcher_icons:
+  image_path: "assets/icon/icon.png"
+  android: "ic_launcher"
+  min_sdk_android: 24
+  adaptive_icon_background: "assets/icon/icon_background.png"
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  adaptive_icon_monochrome: "assets/icon/icon_monochrome.png"
+  ios: true
+  remove_alpha_ios: true
+  macos:
+    generate: true
+    image_path: "assets/icon/icon_desktop.png"
+  windows:
+    generate: true
+    image_path: "assets/icon/icon_desktop.png"
+    icon_size: 256

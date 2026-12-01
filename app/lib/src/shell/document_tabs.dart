@@ -176,7 +176,7 @@ class _Welcome extends ConsumerWidget {
           children: [
             Icon(Icons.storage, size: 56, color: theme.colorScheme.primary),
             const SizedBox(height: 12),
-            Text('SQLServerManage', style: theme.textTheme.headlineSmall),
+            Text('QueryKite', style: theme.textTheme.headlineSmall),
             const SizedBox(height: 4),
             Text(
               'Connect to a SQL Server and open a query window to get started.',

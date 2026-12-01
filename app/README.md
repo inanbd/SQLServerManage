@@ -1,4 +1,4 @@
-# SQLServerManage app
+# QueryKite app
 
 The Flutter client: an SSMS-style workspace with a connect dialog, Object
 Explorer, tabbed T-SQL query windows and a results grid. All database access

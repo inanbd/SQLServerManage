@@ -1,7 +1,7 @@
 # sqlserver_scripting
 
 SQL Server object scripting in pure Dart, built on `sqlserver_tds`. The
-SQLServerManage app uses it for Script As, Edit Top 200 Rows, the Table
+QueryKite app uses it for Script As, Edit Top 200 Rows, the Table
 Designer and the Generate Scripts wizard.
 
 | API | What it does |

@@ -388,8 +388,8 @@ class _LoopbackServer {
             ? page(
                 'Signed in',
                 'You can close this tab and return to '
-                    'SQLServerManage.')
-            : page('Sign-in failed', 'Return to SQLServerManage for details.'))
+                    'QueryKite.')
+            : page('Sign-in failed', 'Return to QueryKite for details.'))
         ..close();
       if (_result.isCompleted) return;
       if (error != null) {

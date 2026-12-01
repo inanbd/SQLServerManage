@@ -1,6 +1,6 @@
 # Architecture
 
-SQLServerManage is a Flutter take on SQL Server Management Studio. It is a
+QueryKite is a Flutter take on SQL Server Management Studio. It is a
 monorepo of pure-Dart packages (no Flutter dependency) and one Flutter app:
 
 ```

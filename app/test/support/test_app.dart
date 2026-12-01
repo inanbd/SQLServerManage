@@ -65,7 +65,7 @@ Future<ProviderContainer> pumpApp(
           (uri) async => openedUrls?.add(uri),
         ),
       ],
-      child: const SqlServerManageApp(),
+      child: const QueryKiteApp(),
     ),
   );
   await tester.pump();
